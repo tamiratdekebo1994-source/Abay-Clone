@@ -32,7 +32,7 @@ export default function PhoneScreen({ navigation }) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.brand}>Gursha</Text>
+      <Text style={styles.brand}>ET Spark</Text>
       <Text style={styles.tagline}>Groceries and food, delivered.</Text>
 
       <Text style={styles.label}>Phone number</Text>

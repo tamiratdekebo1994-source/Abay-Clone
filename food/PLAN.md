@@ -1,9 +1,9 @@
-# Gursha — grocery and food delivery
+# ET Spark customer app — grocery and food delivery
 
 ## Decisions (updated)
 - **One platform, two categories:** Grocery (Carrefour and other shops) and Food (restaurants). One customer app, one cart, one account, one driver pool.
 - **Launch both at the same time** in Addis Ababa.
-- **Name (working):** Gursha. Check App Store and Play Store availability before the first build.
+- **Name:** ET Spark (separate customer app, bundle ID com.etspark.customer). Name is taken for a separate food app, so the food ordering lives under ET Spark.
 - **Location:** this repo. The courier app (`mobile/`) and web panel (`web/`) for ET Spark stay unchanged. Shared Firebase project and Cloud Functions.
 - **Payment at launch:** all methods shown in checkout. Cash on delivery is live; other methods show "Coming Soon".
 - **Platforms:** customer web app, store web panel (grocery and restaurants), native customer app (Expo, iOS and Android).

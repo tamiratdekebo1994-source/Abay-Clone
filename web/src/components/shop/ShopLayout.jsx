@@ -18,7 +18,7 @@ function ShopHeader() {
   return (
     <header className="bg-primary text-white">
       <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
-        <Link to="/shop" className="text-xl font-black text-accent">Gursha</Link>
+        <Link to="/shop" className="text-xl font-black text-accent">ET SPARK</Link>
         <nav className="flex items-center gap-4 text-sm font-semibold">
           <Link to="/shop" className="hover:text-accent">Shop</Link>
           <Link to="/customer" className="hover:text-accent">Orders</Link>

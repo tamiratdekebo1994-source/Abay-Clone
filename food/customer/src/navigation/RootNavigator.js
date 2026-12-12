@@ -39,7 +39,7 @@ function MainTabs() {
         },
       })}
     >
-      <Tabs.Screen name="Home" component={HomeScreen} options={{ title: 'Gursha' }} />
+      <Tabs.Screen name="Home" component={HomeScreen} options={{ title: 'ET Spark' }} />
       <Tabs.Screen name="Orders" component={OrdersScreen} />
       <Tabs.Screen name="Account" component={AccountScreen} />
     </Tabs.Navigator>

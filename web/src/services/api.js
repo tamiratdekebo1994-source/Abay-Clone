@@ -142,7 +142,7 @@ export async function downloadCSV(path, filename) {
 
 export default api;
 
-// Customer ordering (Gursha shop). Same endpoints the customer mobile app uses.
+// Customer ordering (ET Spark shop). Same endpoints the customer mobile app uses.
 export const marketAPI = {
   stores: (category) => api.get('/marketplace/stores', { params: { category } }),
   catalog: (storeId) => api.get(`/marketplace/stores/${storeId}/catalog`),

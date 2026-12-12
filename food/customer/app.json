@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "Gursha",
-    "slug": "gursha-customer",
+    "name": "ET Spark",
+    "slug": "et-spark-customer",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,14 +13,14 @@
     },
     "ios": {
       "supportsTablet": false,
-      "bundleIdentifier": "com.gursha.customer",
+      "bundleIdentifier": "com.etspark.customer",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Gursha uses your location to set the delivery address for your order.",
+        "NSLocationWhenInUseUsageDescription": "ET Spark uses your location to set the delivery address for your order.",
         "ITSAppUsesNonExemptEncryption": false
       }
     },
     "android": {
-      "package": "com.gursha.customer",
+      "package": "com.etspark.customer",
       "adaptiveIcon": {
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#1B4332"
@@ -32,10 +32,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Gursha uses your location to set the delivery address for your order."
+          "locationWhenInUsePermission": "ET Spark uses your location to set the delivery address for your order."
         }
       ]
     ],
-    "scheme": "gursha"
+    "scheme": "etspark-customer"
   }
 }
