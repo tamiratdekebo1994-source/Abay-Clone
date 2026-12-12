@@ -8,3 +8,10 @@ export const formatTime = (iso) => {
   const pad = (n) => String(n).padStart(2, '0');
   return `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`;
 };
+
+// Case-insensitive match against any of the given fields.
+export const matchesQuery = (query, fields) => {
+  const q = query.trim().toLowerCase();
+  if (!q) return true;
+  return fields.some((f) => String(f || '').toLowerCase().includes(q));
+};

@@ -4,7 +4,7 @@ import { marketAPI } from '../../services/api';
 import { lineKey, useShopCart } from '../../context/ShopCartContext';
 import { useShopLang } from '../../context/ShopLanguageContext';
 import ItemOptionsModal from '../../components/shop/ItemOptionsModal';
-import { formatETB } from '../../utils/money';
+import { formatETB, matchesQuery } from '../../utils/money';
 
 export default function ShopStore() {
   const { storeId } = useParams();
@@ -16,6 +16,7 @@ export default function ShopStore() {
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     setLoading(true);
@@ -33,12 +34,12 @@ export default function ShopStore() {
 
   const sections = useMemo(() => {
     const groups = {};
-    items.filter((i) => i.available).forEach((item) => {
+    items.filter((i) => i.available && matchesQuery(query, [i.name, i.description, i.label])).forEach((item) => {
       const title = item.label || (isFood ? t('menu') : t('products'));
       (groups[title] = groups[title] || []).push(item);
     });
     return Object.entries(groups);
-  }, [items, store, t]);
+  }, [items, store, t, query]);
 
   const otherStoreInBasket = cart.storeId && cart.storeId !== storeId && cart.lines.length > 0;
   const basketLines = cart.storeId === storeId ? cart.lines : [];
@@ -81,7 +82,9 @@ export default function ShopStore() {
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      {sections.length === 0 && <p className="text-gray-400 text-center py-10">{t('nothingAvailable')}</p>}
+      <input className="input" placeholder={t('searchItems')} value={query} onChange={(e) => setQuery(e.target.value)} />
+
+      {sections.length === 0 && <p className="text-gray-400 text-center py-10">{query.trim() ? t('noMatches', { query }) : t('nothingAvailable')}</p>}
 
       {sections.map(([title, list]) => (
         <section key={title}>

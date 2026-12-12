@@ -1,9 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, TextInput, View } from 'react-native';
 import { marketApi } from '../api/marketplace';
 import { errorMessage } from '../api/client';
 import { useLang } from '../context/LanguageContext';
 import { COLORS } from '../config';
+import { matchesQuery } from '../utils/format';
 
 export default function HomeScreen({ navigation }) {
   const { t } = useLang();
@@ -12,6 +13,7 @@ export default function HomeScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
 
   const categories = [
     { value: 'FOOD', label: t('food') },
@@ -47,17 +49,19 @@ export default function HomeScreen({ navigation }) {
         ))}
       </View>
 
+      <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder={t('searchStores')} />
+
       {error ? <Text style={styles.error}>{error}</Text> : null}
 
       {loading ? (
         <ActivityIndicator style={styles.loader} color={COLORS.primary} />
       ) : (
         <FlatList
-          data={stores}
+          data={stores.filter((s) => matchesQuery(query, [s.storeName, s.description, s.subcity, s.city]))}
           keyExtractor={(s) => s.id}
           contentContainerStyle={styles.list}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
-          ListEmptyComponent={<Text style={styles.empty}>{category === 'FOOD' ? t('noRestaurants') : t('noShops')}</Text>}
+          ListEmptyComponent={<Text style={styles.empty}>{query.trim() ? t('noMatches', { query }) : category === 'FOOD' ? t('noRestaurants') : t('noShops')}</Text>}
           renderItem={({ item }) => (
             <Pressable style={styles.card} onPress={() => navigation.navigate('Store', { storeId: item.id, storeName: item.storeName })}>
               <View style={styles.nameRow}>
@@ -82,6 +86,7 @@ const styles = StyleSheet.create({
   segmentText: { fontWeight: '700', color: COLORS.muted },
   segmentTextActive: { color: COLORS.accent },
   list: { paddingHorizontal: 16, paddingBottom: 24 },
+  search: { backgroundColor: COLORS.white, borderRadius: 12, padding: 12, marginHorizontal: 16, marginBottom: 12, fontSize: 15 },
   card: { backgroundColor: COLORS.white, borderRadius: 14, padding: 16, marginBottom: 12 },
   nameRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   storeName: { fontSize: 17, fontWeight: '800', color: COLORS.text },

@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, SectionList, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, SectionList, StyleSheet, Text, TextInput, View } from 'react-native';
 import { marketApi } from '../api/marketplace';
 import { errorMessage } from '../api/client';
 import { lineKey, useCart } from '../context/CartContext';
 import { useLang } from '../context/LanguageContext';
 import ItemSheet from '../components/ItemSheet';
 import { COLORS } from '../config';
+import { matchesQuery } from '../utils/format';
 import { formatETB } from '../utils/format';
 
 export default function StoreScreen({ route, navigation }) {
@@ -18,6 +19,7 @@ export default function StoreScreen({ route, navigation }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     navigation.setOptions({ title: storeName });
@@ -38,13 +40,13 @@ export default function StoreScreen({ route, navigation }) {
 
   const sections = useMemo(() => {
     const groups = {};
-    items.filter((i) => i.available).forEach((item) => {
+    items.filter((i) => i.available && matchesQuery(query, [i.name, i.description, i.label])).forEach((item) => {
       const title = item.label || (category === 'FOOD' ? t('menu') : t('products'));
       if (!groups[title]) groups[title] = [];
       groups[title].push(item);
     });
     return Object.entries(groups).map(([title, data]) => ({ title, data }));
-  }, [items, category, t]);
+  }, [items, category, t, query]);
 
   // The basket belongs to one store. Lines from another store are dropped only after the customer agrees.
   const otherStoreInBasket = cart.storeId && cart.storeId !== storeId && cart.lines.length > 0;
@@ -85,12 +87,14 @@ export default function StoreScreen({ route, navigation }) {
     <View style={styles.container}>
       {!isOpen && <Text style={styles.closed}>{t('storeClosedNotice')}</Text>}
 
+      <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder={t('searchItems')} />
+
       <SectionList
         sections={sections}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         renderSectionHeader={({ section }) => <Text style={styles.section}>{section.title}</Text>}
-        ListEmptyComponent={<Text style={styles.empty}>{t('nothingAvailable')}</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>{query.trim() ? t('noMatches', { query }) : t('nothingAvailable')}</Text>}
         renderItem={({ item }) => (
           <Pressable style={[styles.item, !isOpen && styles.itemDisabled]} onPress={() => isOpen && setSelected(item)} disabled={!isOpen}>
             <View style={styles.itemText}>
@@ -121,6 +125,7 @@ const styles = StyleSheet.create({
   error: { color: COLORS.danger, textAlign: 'center', margin: 16 },
   closed: { backgroundColor: COLORS.border, color: COLORS.text, padding: 12, margin: 16, marginBottom: 0, borderRadius: 10, textAlign: 'center' },
   list: { padding: 16, paddingBottom: 100 },
+  search: { backgroundColor: COLORS.white, borderRadius: 12, padding: 12, marginHorizontal: 16, marginTop: 12, fontSize: 15 },
   section: { fontSize: 15, fontWeight: '800', color: COLORS.primary, marginTop: 12, marginBottom: 8 },
   item: { flexDirection: 'row', backgroundColor: COLORS.white, borderRadius: 12, padding: 14, marginBottom: 10, alignItems: 'center' },
   itemDisabled: { opacity: 0.5 },

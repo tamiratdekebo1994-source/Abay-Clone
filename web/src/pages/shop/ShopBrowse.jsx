@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { marketAPI } from '../../services/api';
 import { useShopLang } from '../../context/ShopLanguageContext';
+import { matchesQuery } from '../../utils/money';
 
 export default function ShopBrowse() {
   const { t } = useShopLang();
@@ -9,6 +10,7 @@ export default function ShopBrowse() {
   const [stores, setStores] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [query, setQuery] = useState('');
 
   useEffect(() => {
     setLoading(true);
@@ -34,15 +36,17 @@ export default function ShopBrowse() {
         ))}
       </div>
 
+      <input className="input" placeholder={t('searchStores')} value={query} onChange={(e) => setQuery(e.target.value)} />
+
       {error && <p className="text-sm text-red-600">{error}</p>}
 
       {loading ? (
         <div className="flex justify-center py-16"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-600 border-t-transparent" /></div>
-      ) : stores.length === 0 ? (
-        <p className="text-center text-gray-400 py-16">{category === 'FOOD' ? t('noRestaurants') : t('noShops')}</p>
+      ) : stores.filter((s) => matchesQuery(query, [s.storeName, s.description, s.subcity, s.city])).length === 0 ? (
+        <p className="text-center text-gray-400 py-16">{query.trim() ? t('noMatches', { query }) : category === 'FOOD' ? t('noRestaurants') : t('noShops')}</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
-          {stores.map((s) => (
+          {stores.filter((s) => matchesQuery(query, [s.storeName, s.description, s.subcity, s.city])).map((s) => (
             <Link key={s.id} to={`/shop/stores/${s.id}`} className="bg-white rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-black text-gray-900">{s.storeName}</p>

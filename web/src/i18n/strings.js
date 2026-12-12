@@ -90,6 +90,9 @@ export const strings = {
     thanksRated: 'Thanks! You rated this delivery {stars} ★',
     orderNotFound: 'Order not found.',
     orderAgain: 'Order again',
+    searchStores: 'Search restaurants or shops',
+    searchItems: 'Search this menu',
+    noMatches: 'No matches for "{query}".',
     reorderSkipped: 'Left out because they are no longer available or have changed: {items}',
     reorderNone: 'None of the items from this order are available now.',
 
@@ -203,6 +206,9 @@ export const strings = {
     thanksRated: 'እናመሰግናለን! ይህን ማድረሻ {stars} ★ ሰጥተዋል',
     orderNotFound: 'ትእዛዙ አልተገኘም።',
     orderAgain: 'እንደገና ዕዘዝ',
+    searchStores: 'ምግብ ቤት ወይም ሱቅ ፈልግ',
+    searchItems: 'በዚህ ምናሌ ውስጥ ፈልግ',
+    noMatches: 'ለ"{query}" ምንም ውጤት የለም።',
     reorderSkipped: 'አሁን ያልተገኙ ወይም የተለወጡ ስለሆኑ ቀርተዋል፦ {items}',
     reorderNone: 'ከዚህ ትእዛዝ ዕቃዎች አንዳቸውም አሁን አይገኙም።',
 
