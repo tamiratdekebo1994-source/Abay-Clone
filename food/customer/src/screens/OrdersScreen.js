@@ -3,10 +3,12 @@ import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Tex
 import { useFocusEffect } from '@react-navigation/native';
 import { marketApi } from '../api/marketplace';
 import { errorMessage } from '../api/client';
+import { useLang } from '../context/LanguageContext';
 import { COLORS } from '../config';
-import { formatETB, statusLabel } from '../utils/format';
+import { formatETB } from '../utils/format';
 
 export default function OrdersScreen({ navigation }) {
+  const { t } = useLang();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -41,14 +43,14 @@ export default function OrdersScreen({ navigation }) {
         keyExtractor={(o) => o.id}
         contentContainerStyle={styles.list}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
-        ListEmptyComponent={<Text style={styles.empty}>No orders yet. Your deliveries will show up here.</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>{t('noOrders')}</Text>}
         renderItem={({ item }) => (
           <Pressable style={styles.card} onPress={() => navigation.navigate('OrderDetail', { orderId: item.id })}>
             <View style={styles.row}>
               <Text style={styles.orderNumber}>#{item.orderNumber}</Text>
               <Text style={styles.total}>{formatETB(item.grandTotal ?? item.totalAmount)}</Text>
             </View>
-            <Text style={styles.status}>{statusLabel(item.status)}</Text>
+            <Text style={styles.status}>{t(`status.${item.status}`)}</Text>
             <Text style={styles.address} numberOfLines={1}>{item.deliveryAddress}</Text>
           </Pressable>
         )}

@@ -1,10 +1,12 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useShopCart } from '../../context/ShopCartContext';
+import { useShopLang } from '../../context/ShopLanguageContext';
 import { formatETB } from '../../utils/money';
 
 export default function ShopCart() {
   const { cart, replace } = useShopCart();
+  const { t } = useShopLang();
   const navigate = useNavigate();
   const [error, setError] = useState('');
 
@@ -17,23 +19,23 @@ export default function ShopCart() {
     try {
       await replace(cart.storeId, next);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update your basket');
+      setError(err.response?.data?.message || t('couldNotUpdateBasket'));
     }
   };
 
   if (cart.lines.length === 0) {
     return (
       <div className="text-center py-16 space-y-4">
-        <p className="text-xl font-black text-gray-900">Your basket is empty</p>
-        <p className="text-gray-500">Add something from a store to get started.</p>
-        <Link to="/shop" className="btn-primary inline-block">Browse stores</Link>
+        <p className="text-xl font-black text-gray-900">{t('basketEmpty')}</p>
+        <p className="text-gray-500">{t('addSomething')}</p>
+        <Link to="/shop" className="btn-primary inline-block">{t('browseStores')}</Link>
       </div>
     );
   }
 
   return (
     <div className="space-y-4">
-      <h1 className="text-2xl font-black text-gray-900">Your basket</h1>
+      <h1 className="text-2xl font-black text-gray-900">{t('yourBasket')}</h1>
 
       {cart.problem && <p className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">{cart.problem}</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}
@@ -56,13 +58,13 @@ export default function ShopCart() {
       </div>
 
       <div className="bg-white rounded-xl p-4 shadow-sm flex justify-between font-black">
-        <span>Subtotal</span>
+        <span>{t('subtotal')}</span>
         <span>{formatETB(cart.subtotal)}</span>
       </div>
-      <p className="text-xs text-gray-400">The delivery fee is added at checkout, based on distance.</p>
+      <p className="text-xs text-gray-400">{t('deliveryAtCheckout')}</p>
 
       <button onClick={() => navigate('/shop/checkout')} disabled={!!cart.problem} className="btn-primary w-full py-3 disabled:opacity-50">
-        Checkout
+        {t('checkout')}
       </button>
     </div>
   );

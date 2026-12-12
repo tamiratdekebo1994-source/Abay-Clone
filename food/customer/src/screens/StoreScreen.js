@@ -3,6 +3,7 @@ import { ActivityIndicator, Alert, Pressable, SectionList, StyleSheet, Text, Vie
 import { marketApi } from '../api/marketplace';
 import { errorMessage } from '../api/client';
 import { lineKey, useCart } from '../context/CartContext';
+import { useLang } from '../context/LanguageContext';
 import ItemSheet from '../components/ItemSheet';
 import { COLORS } from '../config';
 import { formatETB } from '../utils/format';
@@ -10,8 +11,10 @@ import { formatETB } from '../utils/format';
 export default function StoreScreen({ route, navigation }) {
   const { storeId, storeName } = route.params;
   const { cart, refresh, replace } = useCart();
+  const { t } = useLang();
   const [items, setItems] = useState([]);
   const [category, setCategory] = useState('GROCERY');
+  const [isOpen, setIsOpen] = useState(true);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [selected, setSelected] = useState(null);
@@ -23,6 +26,7 @@ export default function StoreScreen({ route, navigation }) {
         const { data } = await marketApi.catalog(storeId);
         setItems(data.data.items);
         setCategory(data.data.store.category);
+        setIsOpen(data.data.store.isOpenNow !== false);
       } catch (err) {
         setError(errorMessage(err));
       } finally {
@@ -35,12 +39,12 @@ export default function StoreScreen({ route, navigation }) {
   const sections = useMemo(() => {
     const groups = {};
     items.filter((i) => i.available).forEach((item) => {
-      const title = item.label || (category === 'FOOD' ? 'Menu' : 'Products');
+      const title = item.label || (category === 'FOOD' ? t('menu') : t('products'));
       if (!groups[title]) groups[title] = [];
       groups[title].push(item);
     });
     return Object.entries(groups).map(([title, data]) => ({ title, data }));
-  }, [items, category]);
+  }, [items, category, t]);
 
   // The basket belongs to one store. Lines from another store are dropped only after the customer agrees.
   const otherStoreInBasket = cart.storeId && cart.storeId !== storeId && cart.lines.length > 0;
@@ -51,7 +55,7 @@ export default function StoreScreen({ route, navigation }) {
     try {
       await replace(storeId, lines);
     } catch (err) {
-      Alert.alert('Could not update your basket', errorMessage(err));
+      Alert.alert(t('couldNotUpdateBasket'), errorMessage(err));
     }
   };
 
@@ -65,9 +69,9 @@ export default function StoreScreen({ route, navigation }) {
 
     setSelected(null);
     if (otherStoreInBasket) {
-      Alert.alert('Start a new basket?', `Your basket has items from another store. Replace it with items from ${storeName}?`, [
-        { text: 'Keep current basket', style: 'cancel' },
-        { text: 'Replace', onPress: () => save(lines) },
+      Alert.alert(t('replaceBasketTitle'), t('replaceBasketBody', { store: storeName }), [
+        { text: t('keepBasket'), style: 'cancel' },
+        { text: t('replace'), onPress: () => save(lines) },
       ]);
     } else {
       save(lines);
@@ -79,18 +83,20 @@ export default function StoreScreen({ route, navigation }) {
 
   return (
     <View style={styles.container}>
+      {!isOpen && <Text style={styles.closed}>{t('storeClosedNotice')}</Text>}
+
       <SectionList
         sections={sections}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}
         renderSectionHeader={({ section }) => <Text style={styles.section}>{section.title}</Text>}
-        ListEmptyComponent={<Text style={styles.empty}>Nothing available right now.</Text>}
+        ListEmptyComponent={<Text style={styles.empty}>{t('nothingAvailable')}</Text>}
         renderItem={({ item }) => (
-          <Pressable style={styles.item} onPress={() => setSelected(item)}>
+          <Pressable style={[styles.item, !isOpen && styles.itemDisabled]} onPress={() => isOpen && setSelected(item)} disabled={!isOpen}>
             <View style={styles.itemText}>
               <Text style={styles.itemName}>{item.name}</Text>
               {item.description ? <Text style={styles.itemDesc} numberOfLines={2}>{item.description}</Text> : null}
-              {item.options?.length ? <Text style={styles.itemHint}>Customise</Text> : null}
+              {item.options?.length ? <Text style={styles.itemHint}>{t('customise')}</Text> : null}
             </View>
             <Text style={styles.itemPrice}>{formatETB(item.price)}</Text>
           </Pressable>
@@ -99,7 +105,7 @@ export default function StoreScreen({ route, navigation }) {
 
       {basketCount > 0 && (
         <Pressable style={styles.basketBar} onPress={() => navigation.navigate('Cart')}>
-          <Text style={styles.basketText}>View basket · {basketCount} item{basketCount > 1 ? 's' : ''}</Text>
+          <Text style={styles.basketText}>{t('viewBasket')} · {t('itemCount', { count: basketCount })}</Text>
           <Text style={styles.basketText}>{formatETB(cart.subtotal)}</Text>
         </Pressable>
       )}
@@ -113,9 +119,11 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   loader: { flex: 1, marginTop: 40 },
   error: { color: COLORS.danger, textAlign: 'center', margin: 16 },
+  closed: { backgroundColor: COLORS.border, color: COLORS.text, padding: 12, margin: 16, marginBottom: 0, borderRadius: 10, textAlign: 'center' },
   list: { padding: 16, paddingBottom: 100 },
   section: { fontSize: 15, fontWeight: '800', color: COLORS.primary, marginTop: 12, marginBottom: 8 },
   item: { flexDirection: 'row', backgroundColor: COLORS.white, borderRadius: 12, padding: 14, marginBottom: 10, alignItems: 'center' },
+  itemDisabled: { opacity: 0.5 },
   itemText: { flex: 1, paddingRight: 12 },
   itemName: { fontSize: 16, fontWeight: '700', color: COLORS.text },
   itemDesc: { color: COLORS.muted, marginTop: 2 },

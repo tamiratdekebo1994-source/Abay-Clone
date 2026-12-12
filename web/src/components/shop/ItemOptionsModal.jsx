@@ -1,8 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { formatETB } from '../../utils/money';
+import { useShopLang } from '../../context/ShopLanguageContext';
 
 // Choose options and quantity, then add the item to the basket.
 export default function ItemOptionsModal({ item, onClose, onAdd }) {
+  const { t } = useShopLang();
   const [choices, setChoices] = useState({});
   const [quantity, setQuantity] = useState(1);
   const [error, setError] = useState('');
@@ -22,7 +24,7 @@ export default function ItemOptionsModal({ item, onClose, onAdd }) {
     e.preventDefault();
     const missing = (item.options || []).find((o) => o.required && !choices[o.name]);
     if (missing) {
-      setError(`Choose ${missing.name}`);
+      setError(t('chooseOption', { name: missing.name }));
       return;
     }
     const picked = Object.fromEntries(Object.entries(choices).filter(([, v]) => v));
@@ -40,7 +42,7 @@ export default function ItemOptionsModal({ item, onClose, onAdd }) {
         {(item.options || []).map((opt) => (
           <div key={opt.name}>
             <p className="text-sm font-bold text-gray-700 mb-2">
-              {opt.name} <span className="font-normal text-gray-400">· {opt.required ? 'required' : 'optional'}</span>
+              {opt.name} <span className="font-normal text-gray-400">· {opt.required ? t('required') : t('optional')}</span>
             </p>
             <div className="space-y-2">
               {opt.choices.map((c) => {
@@ -53,7 +55,7 @@ export default function ItemOptionsModal({ item, onClose, onAdd }) {
                     className={`w-full flex justify-between px-3 py-2 rounded-lg border text-sm ${selected ? 'border-primary bg-primary text-accent font-bold' : 'border-gray-200 text-gray-700'}`}
                   >
                     <span>{c.name}</span>
-                    <span>{c.priceDelta ? `+${Number(c.priceDelta).toFixed(0)}` : 'Free'}</span>
+                    <span>{c.priceDelta ? `+${Number(c.priceDelta).toFixed(0)}` : t('free')}</span>
                   </button>
                 );
               })}
@@ -70,8 +72,8 @@ export default function ItemOptionsModal({ item, onClose, onAdd }) {
         {error && <p className="text-sm text-red-600 text-center">{error}</p>}
 
         <div className="flex gap-3">
-          <button type="button" onClick={onClose} className="flex-1 border border-gray-200 rounded-xl py-3 font-semibold text-gray-600">Cancel</button>
-          <button type="submit" className="flex-1 btn-primary py-3">Add · {formatETB(unitPrice * quantity)}</button>
+          <button type="button" onClick={onClose} className="flex-1 border border-gray-200 rounded-xl py-3 font-semibold text-gray-600">{t('cancel')}</button>
+          <button type="submit" className="flex-1 btn-primary py-3">{t('addToBasket', { price: formatETB(unitPrice * quantity) })}</button>
         </div>
       </form>
     </div>

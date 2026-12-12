@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { marketAPI } from '../../services/api';
 import { lineKey, useShopCart } from '../../context/ShopCartContext';
+import { useShopLang } from '../../context/ShopLanguageContext';
 import ItemOptionsModal from '../../components/shop/ItemOptionsModal';
 import { formatETB } from '../../utils/money';
 
 export default function ShopStore() {
   const { storeId } = useParams();
   const { cart, replace } = useShopCart();
+  const { t } = useShopLang();
   const [store, setStore] = useState(null);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -23,25 +25,28 @@ export default function ShopStore() {
         setStore(data.data.store);
         setItems(data.data.items);
       })
-      .catch((err) => setError(err.response?.data?.message || 'Could not load this store'))
+      .catch((err) => setError(err.response?.data?.message || t('genericError')))
       .finally(() => setLoading(false));
   }, [storeId]);
+
+  const isFood = store?.category === 'FOOD';
 
   const sections = useMemo(() => {
     const groups = {};
     items.filter((i) => i.available).forEach((item) => {
-      const title = item.label || (store?.category === 'FOOD' ? 'Menu' : 'Products');
+      const title = item.label || (isFood ? t('menu') : t('products'));
       (groups[title] = groups[title] || []).push(item);
     });
     return Object.entries(groups);
-  }, [items, store]);
+  }, [items, store, t]);
 
   const otherStoreInBasket = cart.storeId && cart.storeId !== storeId && cart.lines.length > 0;
   const basketLines = cart.storeId === storeId ? cart.lines : [];
   const basketCount = basketLines.reduce((n, l) => n + l.quantity, 0);
+  const closed = store?.isOpenNow === false;
 
   const addToBasket = async (item, options, quantity) => {
-    if (otherStoreInBasket && !window.confirm('Your basket has items from another store. Replace it with items from this store?')) {
+    if (otherStoreInBasket && !window.confirm(t('replaceBasketBody', { store: store?.storeName || '' }))) {
       setSelected(null);
       return;
     }
@@ -57,7 +62,7 @@ export default function ShopStore() {
       await replace(storeId, lines);
       setSelected(null);
     } catch (err) {
-      setError(err.response?.data?.message || 'Could not update your basket');
+      setError(err.response?.data?.message || t('couldNotUpdateBasket'));
     } finally {
       setSaving(false);
     }
@@ -69,16 +74,14 @@ export default function ShopStore() {
   return (
     <div className="space-y-6">
       <div>
-        <Link to="/shop" className="text-sm text-gray-500 hover:text-primary">← All {store?.category === 'FOOD' ? 'restaurants' : 'shops'}</Link>
+        <Link to="/shop" className="text-sm text-gray-500 hover:text-primary">{t('backToStores', { kind: isFood ? t('restaurants') : t('shops') })}</Link>
         <h1 className="text-2xl font-black text-gray-900 mt-1">{store?.storeName}</h1>
-        {store?.isOpenNow === false && (
-          <p className="mt-2 bg-gray-100 text-gray-700 rounded-lg p-3 text-sm">This store is closed right now. You can browse, but you can't order until it opens.</p>
-        )}
+        {closed && <p className="mt-2 bg-gray-100 text-gray-700 rounded-lg p-3 text-sm">{t('closedBanner')}</p>}
       </div>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
 
-      {sections.length === 0 && <p className="text-gray-400 text-center py-10">Nothing available right now.</p>}
+      {sections.length === 0 && <p className="text-gray-400 text-center py-10">{t('nothingAvailable')}</p>}
 
       {sections.map(([title, list]) => (
         <section key={title}>
@@ -88,13 +91,13 @@ export default function ShopStore() {
               <button
                 key={item.id}
                 onClick={() => setSelected(item)}
-                disabled={saving || store?.isOpenNow === false}
-                className="w-full bg-white rounded-xl p-4 shadow-sm flex items-center justify-between text-left hover:shadow-md"
+                disabled={saving || closed}
+                className="w-full bg-white rounded-xl p-4 shadow-sm flex items-center justify-between text-left hover:shadow-md disabled:opacity-50"
               >
                 <div className="pr-4">
                   <p className="font-bold text-gray-900">{item.name}</p>
                   {item.description && <p className="text-sm text-gray-500 line-clamp-2">{item.description}</p>}
-                  {item.options?.length > 0 && <p className="text-xs font-bold text-primary mt-1">Customise</p>}
+                  {item.options?.length > 0 && <p className="text-xs font-bold text-primary mt-1">{t('customise')}</p>}
                 </div>
                 <span className="font-black text-gray-800 whitespace-nowrap">{formatETB(item.price)}</span>
               </button>
@@ -105,7 +108,7 @@ export default function ShopStore() {
 
       {basketCount > 0 && (
         <Link to="/shop/cart" className="fixed bottom-4 left-4 right-4 max-w-3xl mx-auto bg-primary text-accent rounded-2xl p-4 flex justify-between font-black shadow-lg">
-          <span>View basket · {basketCount} item{basketCount > 1 ? 's' : ''}</span>
+          <span>{t('viewBasket')} · {t('itemCount', { count: basketCount })}</span>
           <span>{formatETB(cart.subtotal)}</span>
         </Link>
       )}

@@ -2,13 +2,15 @@ import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { marketApi } from '../api/marketplace';
 import { errorMessage } from '../api/client';
+import { useLang } from '../context/LanguageContext';
 import { COLORS } from '../config';
-import { formatETB, formatTime, statusLabel } from '../utils/format';
+import { formatETB, formatTime } from '../utils/format';
 
 const FINAL_STATUSES = ['DELIVERED', 'DECLINED', 'CANCELLED'];
 
 export default function OrderDetailScreen({ route }) {
   const { orderId, placed } = route.params;
+  const { t } = useLang();
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -52,25 +54,26 @@ export default function OrderDetailScreen({ route }) {
   };
 
   if (loading && !order) return <ActivityIndicator style={styles.loader} color={COLORS.primary} />;
-  if (!order) return <Text style={styles.error}>{error || 'Order not found.'}</Text>;
+  if (!order) return <Text style={styles.error}>{error || t('orderNotFound')}</Text>;
 
   const canReview = order.status === 'DELIVERED' && !order.customerReview;
 
   return (
     <ScrollView style={styles.container} contentContainerStyle={styles.content}>
-      {placed ? <Text style={styles.placed}>Order placed! We've sent it to the store.</Text> : null}
+      {placed ? <Text style={styles.placed}>{t('orderPlaced')}</Text> : null}
 
       <View style={styles.card}>
-        <Text style={styles.orderNumber}>Order #{order.orderNumber}</Text>
-        <Text style={styles.status}>{statusLabel(order.status)}</Text>
+        <Text style={styles.orderNumber}>{t('orderNumber', { number: order.orderNumber })}</Text>
+        <Text style={styles.status}>{t(`status.${order.status}`)}</Text>
         {order.readyAt && !FINAL_STATUSES.includes(order.status) ? (
-          <Text style={styles.ready}>Ready around {formatTime(order.readyAt)}</Text>
+          <Text style={styles.ready}>{t('readyAround', { time: formatTime(order.readyAt) })}</Text>
         ) : null}
-        {order.store?.storeName ? <Text style={styles.meta}>From {order.store.storeName}</Text> : null}
+        {order.store?.storeName ? <Text style={styles.meta}>{t('fromStore', { store: order.store.storeName })}</Text> : null}
+        {order.status === 'DECLINED' && order.declineReason ? <Text style={styles.meta}>{t('declinedReason', { reason: order.declineReason })}</Text> : null}
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.section}>Items</Text>
+        <Text style={styles.section}>{t('items')}</Text>
         {(order.items || []).map((item, i) => (
           <View key={`${item.itemId}-${i}`} style={styles.itemRow}>
             <Text style={styles.itemText}>
@@ -81,29 +84,29 @@ export default function OrderDetailScreen({ route }) {
           </View>
         ))}
         <View style={styles.totalRow}>
-          <Text style={styles.meta}>Subtotal</Text>
+          <Text style={styles.meta}>{t('subtotal')}</Text>
           <Text style={styles.meta}>{formatETB(order.subtotal)}</Text>
         </View>
         <View style={styles.totalRow}>
-          <Text style={styles.meta}>Delivery</Text>
+          <Text style={styles.meta}>{t('delivery')}</Text>
           <Text style={styles.meta}>{formatETB(order.totalAmount)}</Text>
         </View>
         <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Total</Text>
+          <Text style={styles.totalLabel}>{t('total')}</Text>
           <Text style={styles.totalLabel}>{formatETB(order.grandTotal ?? order.totalAmount)}</Text>
         </View>
-        <Text style={styles.meta}>Paid on delivery · {order.paymentMethod}</Text>
+        <Text style={styles.meta}>{t('paidOnDelivery', { method: order.paymentMethod })}</Text>
       </View>
 
       <View style={styles.card}>
-        <Text style={styles.section}>Delivering to</Text>
+        <Text style={styles.section}>{t('deliveringTo')}</Text>
         <Text style={styles.meta}>{order.deliveryAddress}</Text>
-        {order.deliveryNotes ? <Text style={styles.meta}>Note: {order.deliveryNotes}</Text> : null}
+        {order.deliveryNotes ? <Text style={styles.meta}>{t('note', { note: order.deliveryNotes })}</Text> : null}
       </View>
 
       {canReview && (
         <View style={styles.card}>
-          <Text style={styles.section}>How was your delivery?</Text>
+          <Text style={styles.section}>{t('rateTitle')}</Text>
           <View style={styles.stars}>
             {[1, 2, 3, 4, 5].map((n) => (
               <Pressable key={n} onPress={() => setRating(n)}>
@@ -111,14 +114,14 @@ export default function OrderDetailScreen({ route }) {
               </Pressable>
             ))}
           </View>
-          <TextInput style={styles.input} value={comment} onChangeText={setComment} placeholder="Anything to add? (optional)" maxLength={500} />
+          <TextInput style={styles.input} value={comment} onChangeText={setComment} placeholder={t('addComment')} maxLength={500} />
           <Pressable style={[styles.button, (!rating || sending) && styles.disabled]} onPress={sendReview} disabled={!rating || sending}>
-            <Text style={styles.buttonText}>{sending ? 'Sending…' : 'Submit rating'}</Text>
+            <Text style={styles.buttonText}>{sending ? t('sending') : t('submitRating')}</Text>
           </Pressable>
         </View>
       )}
 
-      {order.customerReview && <Text style={styles.meta}>Thanks! You rated this delivery {order.customerReview.rating} ★</Text>}
+      {order.customerReview && <Text style={styles.meta}>{t('thanksRated', { stars: order.customerReview.rating })}</Text>}
       {error ? <Text style={styles.error}>{error}</Text> : null}
     </ScrollView>
   );

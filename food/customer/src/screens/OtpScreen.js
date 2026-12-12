@@ -1,15 +1,17 @@
 import React, { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { authApi } from '../api/marketplace';
+import { clearSession, saveSession } from '../api/session';
 import { errorMessage } from '../api/client';
 import { useAuth } from '../context/AuthContext';
-import { clearSession, saveSession } from '../api/session';
+import { useLang } from '../context/LanguageContext';
 import { COLORS } from '../config';
 
 // Step 1: the 6-digit code. Step 2 (new customers only): their name.
 export default function OtpScreen({ route }) {
   const { phone, mode } = route.params;
   const { signIn } = useAuth();
+  const { t } = useLang();
   const [step, setStep] = useState('code');
   const [code, setCode] = useState('');
   const [fullName, setFullName] = useState('');
@@ -17,7 +19,6 @@ export default function OtpScreen({ route }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  // Signs in with the token, then checks the account is a customer account.
   // The token is stored first so the profile request can use it, but the app only
   // switches to the signed-in screens once the account has been checked.
   const finish = async (accessToken) => {
@@ -26,7 +27,7 @@ export default function OtpScreen({ route }) {
       const { data } = await authApi.me();
       if (data.data.role !== 'CUSTOMER') {
         await clearSession();
-        setError('This number belongs to a store or driver account. Use the ET Spark app or web panel.');
+        setError(t('wrongAccount'));
         return;
       }
       await signIn(accessToken, data.data);
@@ -71,11 +72,11 @@ export default function OtpScreen({ route }) {
   if (step === 'name') {
     return (
       <View style={styles.container}>
-        <Text style={styles.title}>What should we call you?</Text>
-        <TextInput style={styles.input} value={fullName} onChangeText={setFullName} placeholder="Full name" autoFocus />
+        <Text style={styles.title}>{t('whatCallYou')}</Text>
+        <TextInput style={styles.input} value={fullName} onChangeText={setFullName} placeholder={t('fullName')} autoFocus />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         <Pressable style={[styles.button, (busy || !fullName.trim()) && styles.disabled]} onPress={createAccount} disabled={busy || !fullName.trim()}>
-          {busy ? <ActivityIndicator color={COLORS.primary} /> : <Text style={styles.buttonText}>Create account</Text>}
+          {busy ? <ActivityIndicator color={COLORS.primary} /> : <Text style={styles.buttonText}>{t('createAccount')}</Text>}
         </Pressable>
       </View>
     );
@@ -83,8 +84,8 @@ export default function OtpScreen({ route }) {
 
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Enter your code</Text>
-      <Text style={styles.subtitle}>Sent to {phone}</Text>
+      <Text style={styles.title}>{t('enterCode')}</Text>
+      <Text style={styles.subtitle}>{t('sentTo', { phone })}</Text>
       <TextInput
         style={[styles.input, styles.code]}
         value={code}
@@ -95,7 +96,7 @@ export default function OtpScreen({ route }) {
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       <Pressable style={[styles.button, (busy || code.length < 6) && styles.disabled]} onPress={verify} disabled={busy || code.length < 6}>
-        {busy ? <ActivityIndicator color={COLORS.primary} /> : <Text style={styles.buttonText}>Verify</Text>}
+        {busy ? <ActivityIndicator color={COLORS.primary} /> : <Text style={styles.buttonText}>{t('verify')}</Text>}
       </Pressable>
     </View>
   );

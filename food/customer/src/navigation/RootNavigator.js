@@ -5,6 +5,7 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { Ionicons } from '@expo/vector-icons';
 import { useAuth } from '../context/AuthContext';
 import { useCart } from '../context/CartContext';
+import { useLang } from '../context/LanguageContext';
 import { COLORS } from '../config';
 import PhoneScreen from '../screens/PhoneScreen';
 import OtpScreen from '../screens/OtpScreen';
@@ -23,6 +24,7 @@ const headerStyle = { headerStyle: { backgroundColor: COLORS.primary }, headerTi
 
 function MainTabs() {
   const { refresh } = useCart();
+  const { t } = useLang();
   useEffect(() => {
     refresh().catch(() => {});
   }, []);
@@ -40,14 +42,15 @@ function MainTabs() {
       })}
     >
       <Tabs.Screen name="Home" component={HomeScreen} options={{ title: 'ET Spark' }} />
-      <Tabs.Screen name="Orders" component={OrdersScreen} />
-      <Tabs.Screen name="Account" component={AccountScreen} />
+      <Tabs.Screen name="Orders" component={OrdersScreen} options={{ title: t('myOrders') }} />
+      <Tabs.Screen name="Account" component={AccountScreen} options={{ title: t('customer') }} />
     </Tabs.Navigator>
   );
 }
 
 export default function RootNavigator() {
   const { isSignedIn, isLoading } = useAuth();
+  const { t } = useLang();
 
   if (isLoading) {
     return (
@@ -69,10 +72,10 @@ export default function RootNavigator() {
   return (
     <Stack.Navigator screenOptions={headerStyle}>
       <Stack.Screen name="Main" component={MainTabs} options={{ headerShown: false }} />
-      <Stack.Screen name="Store" component={StoreScreen} options={{ title: 'Store' }} />
-      <Stack.Screen name="Cart" component={CartScreen} options={{ title: 'Your basket' }} />
-      <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ title: 'Checkout' }} />
-      <Stack.Screen name="OrderDetail" component={OrderDetailScreen} options={{ title: 'Your order', headerBackVisible: false }} />
+      <Stack.Screen name="Store" component={StoreScreen} options={{ title: '' }} />
+      <Stack.Screen name="Cart" component={CartScreen} options={{ title: t('yourBasket') }} />
+      <Stack.Screen name="Checkout" component={CheckoutScreen} options={{ title: t('checkout') }} />
+      <Stack.Screen name="OrderDetail" component={OrderDetailScreen} options={{ title: t('myOrders'), headerBackVisible: false }} />
     </Stack.Navigator>
   );
 }

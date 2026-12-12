@@ -1,13 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { marketAPI } from '../../services/api';
-
-const CATEGORIES = [
-  { value: 'FOOD', label: 'Food' },
-  { value: 'GROCERY', label: 'Grocery' },
-];
+import { useShopLang } from '../../context/ShopLanguageContext';
 
 export default function ShopBrowse() {
+  const { t } = useShopLang();
   const [category, setCategory] = useState('FOOD');
   const [stores, setStores] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -19,14 +16,14 @@ export default function ShopBrowse() {
     marketAPI
       .stores(category)
       .then(({ data }) => setStores(data.data.stores))
-      .catch((err) => setError(err.response?.data?.message || 'Could not load stores'))
+      .catch((err) => setError(err.response?.data?.message || t('genericError')))
       .finally(() => setLoading(false));
   }, [category]);
 
   return (
     <div className="space-y-4">
       <div className="flex bg-white rounded-xl p-1 shadow-sm">
-        {CATEGORIES.map((c) => (
+        {[{ value: 'FOOD', label: t('food') }, { value: 'GROCERY', label: t('grocery') }].map((c) => (
           <button
             key={c.value}
             onClick={() => setCategory(c.value)}
@@ -42,7 +39,7 @@ export default function ShopBrowse() {
       {loading ? (
         <div className="flex justify-center py-16"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-600 border-t-transparent" /></div>
       ) : stores.length === 0 ? (
-        <p className="text-center text-gray-400 py-16">No {category === 'FOOD' ? 'restaurants' : 'shops'} open right now.</p>
+        <p className="text-center text-gray-400 py-16">{category === 'FOOD' ? t('noRestaurants') : t('noShops')}</p>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2">
           {stores.map((s) => (
@@ -50,7 +47,7 @@ export default function ShopBrowse() {
               <div className="flex items-center justify-between gap-2">
                 <p className="font-black text-gray-900">{s.storeName}</p>
                 <span className={`text-xs font-bold px-2 py-1 rounded-full ${s.isOpenNow ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}>
-                  {s.isOpenNow ? 'Open now' : 'Closed'}
+                  {s.isOpenNow ? t('open') : t('closed')}
                 </span>
               </div>
               <p className="text-sm text-gray-500 mt-1">{[s.subcity, s.city].filter(Boolean).join(', ')}</p>

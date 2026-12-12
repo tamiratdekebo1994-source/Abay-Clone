@@ -2,11 +2,13 @@ import React from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { errorMessage } from '../api/client';
 import { useCart } from '../context/CartContext';
+import { useLang } from '../context/LanguageContext';
 import { COLORS } from '../config';
 import { formatETB } from '../utils/format';
 
 export default function CartScreen({ navigation }) {
   const { cart, replace } = useCart();
+  const { t } = useLang();
   const lines = cart.lines || [];
 
   const changeQuantity = async (index, quantity) => {
@@ -17,17 +19,17 @@ export default function CartScreen({ navigation }) {
     try {
       await replace(cart.storeId, next);
     } catch (err) {
-      Alert.alert('Could not update your basket', errorMessage(err));
+      Alert.alert(t('couldNotUpdateBasket'), errorMessage(err));
     }
   };
 
   if (lines.length === 0) {
     return (
       <View style={styles.empty}>
-        <Text style={styles.emptyTitle}>Your basket is empty</Text>
-        <Text style={styles.emptySub}>Add something from a store to get started.</Text>
+        <Text style={styles.emptyTitle}>{t('basketEmpty')}</Text>
+        <Text style={styles.emptySub}>{t('addSomething')}</Text>
         <Pressable style={styles.button} onPress={() => navigation.goBack()}>
-          <Text style={styles.buttonText}>Browse stores</Text>
+          <Text style={styles.buttonText}>{t('browseStores')}</Text>
         </Pressable>
       </View>
     );
@@ -57,16 +59,16 @@ export default function CartScreen({ navigation }) {
           </View>
         ))}
 
-        <Text style={styles.note}>Delivery fee is calculated when you place the order.</Text>
+        <Text style={styles.note}>{t('deliveryAtCheckout')}</Text>
       </ScrollView>
 
       <View style={styles.footer}>
         <View style={styles.totalRow}>
-          <Text style={styles.totalLabel}>Subtotal</Text>
+          <Text style={styles.totalLabel}>{t('subtotal')}</Text>
           <Text style={styles.totalValue}>{formatETB(cart.subtotal)}</Text>
         </View>
         <Pressable style={[styles.button, cart.problem && styles.disabled]} disabled={!!cart.problem} onPress={() => navigation.navigate('Checkout')}>
-          <Text style={styles.buttonText}>Checkout</Text>
+          <Text style={styles.buttonText}>{t('checkout')}</Text>
         </Pressable>
       </View>
     </View>

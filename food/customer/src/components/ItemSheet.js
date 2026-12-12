@@ -1,10 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { COLORS } from '../config';
+import { useLang } from '../context/LanguageContext';
 import { formatETB } from '../utils/format';
 
 // Bottom sheet for choosing options and quantity before adding an item to the basket.
 export default function ItemSheet({ item, onClose, onAdd }) {
+  const { t } = useLang();
   const [choices, setChoices] = useState({});
   const [quantity, setQuantity] = useState(1);
   const [error, setError] = useState('');
@@ -23,7 +25,7 @@ export default function ItemSheet({ item, onClose, onAdd }) {
   const add = () => {
     const missing = (item.options || []).find((o) => o.required && !choices[o.name]);
     if (missing) {
-      setError(`Choose ${missing.name}`);
+      setError(t('chooseOption', { name: missing.name }));
       return;
     }
     // Only send options the customer actually picked.
@@ -42,8 +44,7 @@ export default function ItemSheet({ item, onClose, onAdd }) {
           {(item.options || []).map((opt) => (
             <View key={opt.name} style={styles.optionBlock}>
               <Text style={styles.optionName}>
-                {opt.name}
-                {opt.required ? ' · required' : ' · optional'}
+                {opt.name} · {opt.required ? t('required') : t('optional')}
               </Text>
               {opt.choices.map((c) => {
                 const selected = choices[opt.name] === c.name;
@@ -51,7 +52,7 @@ export default function ItemSheet({ item, onClose, onAdd }) {
                   <Pressable key={c.name} style={[styles.choice, selected && styles.choiceSelected]} onPress={() => pick(opt.name, selected ? null : c.name)}>
                     <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>{c.name}</Text>
                     <Text style={[styles.choiceText, selected && styles.choiceTextSelected]}>
-                      {c.priceDelta ? `+${Number(c.priceDelta).toFixed(0)}` : 'Free'}
+                      {c.priceDelta ? `+${Number(c.priceDelta).toFixed(0)}` : t('free')}
                     </Text>
                   </Pressable>
                 );
@@ -72,7 +73,7 @@ export default function ItemSheet({ item, onClose, onAdd }) {
           {error ? <Text style={styles.error}>{error}</Text> : null}
 
           <Pressable style={styles.addButton} onPress={add}>
-            <Text style={styles.addText}>Add to basket · {formatETB(unitPrice * quantity)}</Text>
+            <Text style={styles.addText}>{t('addToBasket', { price: formatETB(unitPrice * quantity) })}</Text>
           </Pressable>
         </ScrollView>
       </View>

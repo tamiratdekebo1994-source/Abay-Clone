@@ -1,19 +1,11 @@
 export const formatETB = (amount) => `ETB ${Number(amount || 0).toFixed(2)}`;
 
-export const SHOP_STATUS_LABELS = {
-  PENDING_STORE: 'Waiting for the store',
-  PREPARING: 'Being prepared',
-  SEARCHING_DRIVER: 'Finding a driver',
-  DRIVER_ASSIGNED: 'Driver on the way to the store',
-  DRIVER_AT_STORE: 'Driver at the store',
-  PICKED_UP: 'Picked up',
-  IN_TRANSIT: 'On the way to you',
-  DELIVERED: 'Delivered',
-  DECLINED: 'Declined by the store',
-  CANCELLED: 'Cancelled',
-};
-
 export const FINAL_STATUSES = ['DELIVERED', 'DECLINED', 'CANCELLED'];
 
-// Timestamps arrive from the API as ISO strings.
-export const formatTime = (iso) => (iso ? new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '');
+// Addis Ababa is UTC+3 all year. Computed directly, so it doesn't depend on the browser's timezone.
+export const formatTime = (iso) => {
+  if (!iso) return '';
+  const local = new Date(new Date(iso).getTime() + 3 * 60 * 60 * 1000);
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${pad(local.getUTCHours())}:${pad(local.getUTCMinutes())}`;
+};
