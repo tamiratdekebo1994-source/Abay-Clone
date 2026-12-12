@@ -929,12 +929,17 @@ app.post('/store/register', verifyToken, async (req, res) => {
     if (!storeName || !city || !address) {
       return res.status(400).json({ success: false, message: 'storeName, city, and address are required' });
     }
+    const category = normalizeCategory(req.body.category);
+    if (req.body.category !== undefined && !category) {
+      return res.status(400).json({ success: false, message: 'category must be GROCERY or FOOD' });
+    }
 
     const existing = await db.collection('stores').where('userId', '==', req.userId).limit(1).get();
     const payload = {
       userId: req.userId,
       storeName,
       storeType: storeType || 'OTHER',
+      ...(category ? { category } : {}),
       address,
       city,
       subcity: subcity || null,
@@ -997,6 +1002,11 @@ app.patch('/store/profile', verifyToken, async (req, res) => {
 
     const { storeName, storeType, phone, address, city, subcity, woreda, description } = req.body;
     const update = { updatedAt: admin.firestore.FieldValue.serverTimestamp() };
+    if (req.body.category !== undefined) {
+      const category = normalizeCategory(req.body.category);
+      if (!category) return res.status(400).json({ success: false, message: 'category must be GROCERY or FOOD' });
+      update.category = category;
+    }
     if (storeName !== undefined) update.storeName = storeName;
     if (storeType !== undefined) update.storeType = storeType;
     if (phone !== undefined) update.phone = phone;
@@ -1510,6 +1520,430 @@ app.post('/customer/orders/:orderId/review', verifyToken, async (req, res) => {
     }
 
     res.json({ success: true, message: 'Thanks for your review' });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// ─── Marketplace (grocery and food) ─────────────────────────────────────────
+// One catalog, cart and checkout for both categories. Prices always come from
+// the catalog on the server; the client only sends item IDs, quantities and options.
+// Delivery fares reuse computeFareEstimate, so driver earnings are unchanged.
+
+const STORE_CATEGORIES = ['GROCERY', 'FOOD'];
+const PAYMENT_METHODS = ['CASH', 'TELEBIRR', 'CBE_BIRR', 'CHAPA', 'CARD'];
+const PAYMENT_METHODS_LIVE = ['CASH'];
+const MAX_CART_LINES = 50;
+const MAX_QUANTITY = 50;
+
+const normalizeCategory = (value) => {
+  const v = String(value || '').trim().toUpperCase();
+  return STORE_CATEGORIES.includes(v) ? v : null;
+};
+
+const roundMoney = (n) => Math.round(n * 100) / 100;
+
+// Stores created before categories existed are grocery stores.
+const storeCategoryOf = (storeData) => storeData.category || 'GROCERY';
+
+const validateCatalogItem = (body) => {
+  const name = String(body.name || '').trim();
+  const price = Number(body.price);
+  if (!name) return 'Item name is required';
+  if (!Number.isFinite(price) || price <= 0) return 'Price must be greater than 0';
+  if (body.options !== undefined && !Array.isArray(body.options)) return 'options must be a list';
+  for (const opt of body.options || []) {
+    if (!opt || !opt.name || !Array.isArray(opt.choices) || opt.choices.length === 0) {
+      return 'Each option needs a name and at least one choice';
+    }
+    for (const choice of opt.choices) {
+      if (!choice || !choice.name || !Number.isFinite(Number(choice.priceDelta ?? 0))) {
+        return 'Each choice needs a name and a numeric priceDelta';
+      }
+    }
+  }
+  return null;
+};
+
+const catalogItemDoc = (body) => ({
+  name: String(body.name).trim(),
+  description: body.description ? String(body.description).trim() : null,
+  price: roundMoney(Number(body.price)),
+  label: body.label ? String(body.label).trim() : null,
+  available: body.available !== false,
+  photoUrl: body.photoUrl || null,
+  options: (body.options || []).map((opt) => ({
+    name: String(opt.name).trim(),
+    required: !!opt.required,
+    choices: opt.choices.map((choice) => ({
+      name: String(choice.name).trim(),
+      priceDelta: roundMoney(Number(choice.priceDelta ?? 0)),
+    })),
+  })),
+});
+
+const catalogRef = (storeDocId) => db.collection('stores').doc(storeDocId).collection('catalogItems');
+
+// ─── Store catalog (store owner) ─────────────────────────────────────────────
+
+app.get('/store/catalog', verifyToken, async (req, res) => {
+  try {
+    const storeDoc = await getStoreDocByUserId(req.userId);
+    if (!storeDoc) return res.status(404).json({ success: false, message: 'Store profile not found' });
+
+    const snap = await catalogRef(storeDoc.id).get();
+    const items = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    res.json({ success: true, data: { category: storeCategoryOf(storeDoc.data()), items } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/store/catalog', verifyToken, async (req, res) => {
+  try {
+    const storeDoc = await getStoreDocByUserId(req.userId);
+    if (!storeDoc) return res.status(404).json({ success: false, message: 'Store profile not found' });
+
+    const error = validateCatalogItem(req.body);
+    if (error) return res.status(400).json({ success: false, message: error });
+
+    const docRef = await catalogRef(storeDoc.id).add({
+      ...catalogItemDoc(req.body),
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    res.json({ success: true, data: { id: docRef.id } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+app.patch('/store/catalog/:itemId', verifyToken, async (req, res) => {
+  try {
+    const storeDoc = await getStoreDocByUserId(req.userId);
+    if (!storeDoc) return res.status(404).json({ success: false, message: 'Store profile not found' });
+
+    const itemRef = catalogRef(storeDoc.id).doc(req.params.itemId);
+    const existing = await itemRef.get();
+    if (!existing.exists) return res.status(404).json({ success: false, message: 'Item not found' });
+
+    const merged = { ...existing.data(), ...req.body };
+    const error = validateCatalogItem(merged);
+    if (error) return res.status(400).json({ success: false, message: error });
+
+    await itemRef.update({
+      ...catalogItemDoc(merged),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/store/catalog/:itemId', verifyToken, async (req, res) => {
+  try {
+    const storeDoc = await getStoreDocByUserId(req.userId);
+    if (!storeDoc) return res.status(404).json({ success: false, message: 'Store profile not found' });
+
+    await catalogRef(storeDoc.id).doc(req.params.itemId).delete();
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// ─── Public browsing (no login) ──────────────────────────────────────────────
+
+app.get('/marketplace/stores', async (req, res) => {
+  try {
+    const category = normalizeCategory(req.query.category);
+    if (!category) return res.status(400).json({ success: false, message: 'category must be GROCERY or FOOD' });
+
+    const snap = await db.collection('stores').where('status', '==', 'ACTIVE').get();
+    const stores = snap.docs
+      .map((d) => ({ id: d.id, data: d.data() }))
+      .filter(({ data }) => storeCategoryOf(data) === category)
+      .map(({ id, data }) => ({
+        id,
+        storeName: data.storeName,
+        storeType: data.storeType || null,
+        category: storeCategoryOf(data),
+        address: data.address || null,
+        city: data.city || null,
+        subcity: data.subcity || null,
+        description: data.description || null,
+        lat: data.lat ?? null,
+        lng: data.lng ?? null,
+      }))
+      .sort((a, b) => a.storeName.localeCompare(b.storeName));
+    res.json({ success: true, data: { category, stores } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.get('/marketplace/stores/:storeId/catalog', async (req, res) => {
+  try {
+    const storeDoc = await db.collection('stores').doc(req.params.storeId).get();
+    if (!storeDoc.exists || storeDoc.data().status !== 'ACTIVE') {
+      return res.status(404).json({ success: false, message: 'Store not found' });
+    }
+    const snap = await catalogRef(storeDoc.id).get();
+    const items = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    res.json({ success: true, data: { store: { id: storeDoc.id, storeName: storeDoc.data().storeName, category: storeCategoryOf(storeDoc.data()) }, items } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// ─── Cart and checkout (customers) ───────────────────────────────────────────
+
+// Checks each line against the live catalog and returns the priced lines.
+// Throws a message that is safe to show the customer.
+async function priceCart(storeDocId, lines) {
+  if (!Array.isArray(lines) || lines.length === 0) throw new Error('Your cart is empty');
+  if (lines.length > MAX_CART_LINES) throw new Error(`A cart can hold at most ${MAX_CART_LINES} different items`);
+
+  const priced = [];
+  for (const line of lines) {
+    const quantity = Math.floor(Number(line.quantity));
+    if (!line.itemId || !Number.isFinite(quantity) || quantity < 1 || quantity > MAX_QUANTITY) {
+      throw new Error(`Each item needs a quantity from 1 to ${MAX_QUANTITY}`);
+    }
+
+    const itemDoc = await catalogRef(storeDocId).doc(line.itemId).get();
+    if (!itemDoc.exists) throw new Error('An item in your cart is no longer on the menu');
+    const item = itemDoc.data();
+    if (!item.available) throw new Error(`${item.name} is currently unavailable`);
+
+    const chosen = line.options && typeof line.options === 'object' ? line.options : {};
+    const optionNames = (item.options || []).map((o) => o.name);
+    for (const key of Object.keys(chosen)) {
+      if (!optionNames.includes(key)) throw new Error(`Unknown option "${key}" for ${item.name}`);
+    }
+
+    let unitPrice = item.price;
+    const optionLabels = [];
+    for (const opt of item.options || []) {
+      const pick = chosen[opt.name];
+      if (!pick) {
+        if (opt.required) throw new Error(`Choose ${opt.name} for ${item.name}`);
+        continue;
+      }
+      const choice = opt.choices.find((c) => c.name === pick);
+      if (!choice) throw new Error(`"${pick}" is not a choice for ${opt.name} on ${item.name}`);
+      unitPrice += choice.priceDelta;
+      optionLabels.push(`${opt.name}: ${choice.name}`);
+    }
+
+    unitPrice = roundMoney(unitPrice);
+    priced.push({
+      itemId: line.itemId,
+      name: item.name,
+      quantity,
+      options: chosen,
+      optionLabels,
+      unitPrice,
+      lineTotal: roundMoney(unitPrice * quantity),
+    });
+  }
+
+  const subtotal = roundMoney(priced.reduce((sum, l) => sum + l.lineTotal, 0));
+  return { lines: priced, subtotal };
+}
+
+app.get('/cart', verifyToken, async (req, res) => {
+  try {
+    const phone = await requireCustomer(req, res);
+    if (!phone) return;
+
+    const cartDoc = await db.collection('carts').doc(req.userId).get();
+    if (!cartDoc.exists) return res.json({ success: true, data: { storeId: null, lines: [], subtotal: 0 } });
+
+    const { storeDocId, lines } = cartDoc.data();
+    try {
+      const priced = await priceCart(storeDocId, lines);
+      res.json({ success: true, data: { storeId: storeDocId, ...priced } });
+    } catch (err) {
+      // Stale cart (an item was removed or made unavailable): tell the customer, don't fail the page.
+      res.json({ success: true, data: { storeId: storeDocId, lines: [], subtotal: 0, problem: err.message } });
+    }
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+// Replaces the cart. A cart holds items from one store only.
+app.put('/cart', verifyToken, async (req, res) => {
+  try {
+    const phone = await requireCustomer(req, res);
+    if (!phone) return;
+
+    const { storeId, lines } = req.body;
+    if (!storeId) return res.status(400).json({ success: false, message: 'storeId is required' });
+
+    const storeDoc = await db.collection('stores').doc(storeId).get();
+    if (!storeDoc.exists || storeDoc.data().status !== 'ACTIVE') {
+      return res.status(400).json({ success: false, message: 'This store is not taking orders' });
+    }
+
+    const priced = await priceCart(storeId, lines);
+    await db.collection('carts').doc(req.userId).set({
+      storeDocId: storeId,
+      lines: lines.map((l) => ({ itemId: l.itemId, quantity: Math.floor(Number(l.quantity)), options: l.options || {} })),
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    res.json({ success: true, data: { storeId, ...priced } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+app.delete('/cart', verifyToken, async (req, res) => {
+  try {
+    const phone = await requireCustomer(req, res);
+    if (!phone) return;
+
+    await db.collection('carts').doc(req.userId).delete();
+    res.json({ success: true });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/customer/checkout', verifyToken, async (req, res) => {
+  try {
+    const phone = await requireCustomer(req, res);
+    if (!phone) return;
+
+    const { deliveryAddress, deliveryNotes, deliveryLat, deliveryLng } = req.body;
+    if (!deliveryAddress || deliveryLat == null || deliveryLng == null) {
+      return res.status(400).json({ success: false, message: 'Delivery address and location are required' });
+    }
+
+    const method = String(req.body.paymentMethod || 'CASH').toUpperCase();
+    if (!PAYMENT_METHODS.includes(method)) {
+      return res.status(400).json({ success: false, message: 'Unknown payment method' });
+    }
+    if (!PAYMENT_METHODS_LIVE.includes(method)) {
+      return res.status(400).json({ success: false, code: 'PAYMENT_COMING_SOON', message: `${method} payments are coming soon. Please choose cash on delivery.` });
+    }
+
+    const cartDoc = await db.collection('carts').doc(req.userId).get();
+    if (!cartDoc.exists) return res.status(400).json({ success: false, message: 'Your cart is empty' });
+    const { storeDocId, lines } = cartDoc.data();
+
+    const storeDoc = await db.collection('stores').doc(storeDocId).get();
+    if (!storeDoc.exists || storeDoc.data().status !== 'ACTIVE') {
+      return res.status(400).json({ success: false, message: 'This store is not taking orders' });
+    }
+    const store = storeDoc.data();
+
+    const priced = await priceCart(storeDocId, lines);
+    const fare = await computeFareEstimate({
+      pickupLat: store.lat, pickupLng: store.lng,
+      deliveryLat, deliveryLng,
+      isFragile: false, requiresRefrigeration: false,
+      city: store.city,
+    });
+
+    const customer = (await db.collection('users').doc(req.userId).get()).data();
+    const orderNumber = String(Math.floor(100000 + Math.random() * 900000));
+    const grandTotal = roundMoney(priced.subtotal + fare.totalAmount);
+
+    const docRef = await db.collection('orders').add({
+      orderType: storeCategoryOf(store),
+      storeId: store.userId,
+      storeDocId,
+      customerUid: req.userId,
+      orderNumber,
+      pickupAddress: store.address || '',
+      pickupLat: Number(store.lat),
+      pickupLng: Number(store.lng),
+      deliveryAddress,
+      deliveryNotes: deliveryNotes || null,
+      deliveryLat: Number(deliveryLat),
+      deliveryLng: Number(deliveryLng),
+      recipientName: customer.fullName || '',
+      recipientPhone: customer.phone || '',
+      recipientPhoneNormalized: normalizeEthiopiaPhone(customer.phone),
+      items: priced.lines,
+      subtotal: priced.subtotal,
+      // totalAmount stays the delivery fare, so driver earnings keep working as before.
+      totalAmount: fare.totalAmount,
+      driverFee: fare.driverFee,
+      platformFee: fare.platformFee,
+      distanceKm: fare.distanceKm,
+      surgeMultiplier: fare.surge.multiplier,
+      grandTotal,
+      paymentMethod: 'CASH',
+      paymentStatus: 'UNPAID',
+      status: 'PENDING_STORE',
+      createdAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+
+    await db.collection('carts').doc(req.userId).delete();
+    res.json({ success: true, data: { id: docRef.id, orderNumber, grandTotal, status: 'PENDING_STORE' } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// ─── Store decisions on marketplace orders ───────────────────────────────────
+
+app.post('/store/orders/:orderId/accept', verifyToken, async (req, res) => {
+  try {
+    const storeDoc = await getStoreDocByUserId(req.userId);
+    if (!storeDoc) return res.status(404).json({ success: false, message: 'Store profile not found' });
+
+    const orderRef = db.collection('orders').doc(req.params.orderId);
+    const doc = await orderRef.get();
+    if (!doc.exists) return res.status(404).json({ success: false, message: 'Order not found' });
+    const data = doc.data();
+    if (data.storeId !== req.userId) return res.status(403).json({ success: false, message: 'Not your order' });
+    if (data.status !== 'PENDING_STORE') {
+      return res.status(400).json({ success: false, message: 'This order is not waiting for the store' });
+    }
+
+    const prepMinutes = Math.max(0, Math.min(180, Math.floor(Number(req.body.prepMinutes ?? 0)) || 0));
+    const readyAt = new Date(Date.now() + prepMinutes * 60 * 1000);
+    await orderRef.update({
+      status: 'SEARCHING_DRIVER',
+      prepMinutes,
+      readyAt: admin.firestore.Timestamp.fromDate(readyAt),
+      acceptedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    res.json({ success: true, data: { status: 'SEARCHING_DRIVER', readyAt } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+app.post('/store/orders/:orderId/decline', verifyToken, async (req, res) => {
+  try {
+    const storeDoc = await getStoreDocByUserId(req.userId);
+    if (!storeDoc) return res.status(404).json({ success: false, message: 'Store profile not found' });
+
+    const orderRef = db.collection('orders').doc(req.params.orderId);
+    const doc = await orderRef.get();
+    if (!doc.exists) return res.status(404).json({ success: false, message: 'Order not found' });
+    const data = doc.data();
+    if (data.storeId !== req.userId) return res.status(403).json({ success: false, message: 'Not your order' });
+    if (data.status !== 'PENDING_STORE') {
+      return res.status(400).json({ success: false, message: 'This order is not waiting for the store' });
+    }
+
+    await orderRef.update({
+      status: 'DECLINED',
+      declineReason: req.body.reason ? String(req.body.reason).slice(0, 200) : null,
+      declinedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    res.json({ success: true });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
