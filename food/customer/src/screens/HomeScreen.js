@@ -56,7 +56,7 @@ export default function HomeScreen({ navigation }) {
       {loading ? (
         <ActivityIndicator style={styles.loader} color={COLORS.primary} />
       ) : (
-        <FlatList
+        <FlatList keyboardShouldPersistTaps="handled"
           data={stores.filter((s) => matchesQuery(query, [s.storeName, s.description, s.subcity, s.city]))}
           keyExtractor={(s) => s.id}
           contentContainerStyle={styles.list}

@@ -38,7 +38,7 @@ export default function CartScreen({ navigation, route }) {
 
   return (
     <View style={styles.container}>
-      <ScrollView contentContainerStyle={styles.list}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.list}>
         {skipped.length > 0 ? <Text style={styles.skipped}>{t('reorderSkipped', { items: skipped.join(', ') })}</Text> : null}
         {cart.problem ? <Text style={styles.problem}>{cart.problem}</Text> : null}
 

@@ -103,7 +103,7 @@ export default function OrderDetailScreen({ route, navigation }) {
   const canReview = order.status === 'DELIVERED' && !order.customerReview;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView keyboardShouldPersistTaps="handled" style={styles.container} contentContainerStyle={styles.content}>
       {placed ? <Text style={styles.placed}>{t('orderPlaced')}</Text> : null}
 
       <View style={styles.card}>

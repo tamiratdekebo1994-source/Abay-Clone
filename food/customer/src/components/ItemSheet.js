@@ -37,7 +37,7 @@ export default function ItemSheet({ item, onClose, onAdd }) {
     <Modal visible animationType="slide" transparent onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} />
       <View style={styles.sheet}>
-        <ScrollView>
+        <ScrollView keyboardShouldPersistTaps="handled">
           <Text style={styles.name}>{item.name}</Text>
           {item.description ? <Text style={styles.description}>{item.description}</Text> : null}
 

@@ -38,7 +38,7 @@ export default function OrdersScreen({ navigation }) {
   return (
     <View style={styles.container}>
       {error ? <Text style={styles.error}>{error}</Text> : null}
-      <FlatList
+      <FlatList keyboardShouldPersistTaps="handled"
         data={orders}
         keyExtractor={(o) => o.id}
         contentContainerStyle={styles.list}

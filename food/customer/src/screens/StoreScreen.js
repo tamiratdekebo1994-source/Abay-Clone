@@ -89,7 +89,7 @@ export default function StoreScreen({ route, navigation }) {
 
       <TextInput style={styles.search} value={query} onChangeText={setQuery} placeholder={t('searchItems')} />
 
-      <SectionList
+      <SectionList keyboardShouldPersistTaps="handled"
         sections={sections}
         keyExtractor={(item) => item.id}
         contentContainerStyle={styles.list}

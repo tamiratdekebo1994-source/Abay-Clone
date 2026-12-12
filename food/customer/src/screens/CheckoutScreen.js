@@ -74,7 +74,7 @@ export default function CheckoutScreen({ navigation }) {
   const itemCount = cart.lines.reduce((n, l) => n + l.quantity, 0);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView keyboardShouldPersistTaps="handled" style={styles.container} contentContainerStyle={styles.content}>
       <Text style={styles.section}>{t('deliveryAddress')}</Text>
       <TextInput style={styles.input} value={address} onChangeText={setAddress} placeholder={t('addressPlaceholder')} multiline />
       <TextInput style={styles.input} value={notes} onChangeText={setNotes} placeholder={t('notesPlaceholder')} />
