@@ -88,6 +88,9 @@ export const strings = {
     sending: 'Sending…',
     thanksRated: 'Thanks! You rated this delivery {stars} ★',
     orderNotFound: 'Order not found.',
+    orderAgain: 'Order again',
+    reorderSkipped: 'Left out because they are no longer available or have changed: {items}',
+    reorderNone: 'None of the items from this order are available now.',
 
     'status.PENDING_STORE': 'Waiting for the store',
     'status.PREPARING': 'Being prepared',
@@ -196,6 +199,9 @@ export const strings = {
     sending: 'በመላክ ላይ…',
     thanksRated: 'እናመሰግናለን! ይህን ማድረሻ {stars} ★ ሰጥተዋል',
     orderNotFound: 'ትእዛዙ አልተገኘም።',
+    orderAgain: 'እንደገና ዕዘዝ',
+    reorderSkipped: 'አሁን ያልተገኙ ወይም የተለወጡ ስለሆኑ ቀርተዋል፦ {items}',
+    reorderNone: 'ከዚህ ትእዛዝ ዕቃዎች አንዳቸውም አሁን አይገኙም።',
 
     'status.PENDING_STORE': 'ሱቁን በመጠበቅ ላይ',
     'status.PREPARING': 'እየተዘጋጀ ነው',

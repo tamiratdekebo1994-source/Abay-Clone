@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { customerAPI, marketAPI } from '../../services/api';
 import { useShopLang } from '../../context/ShopLanguageContext';
+import { useShopCart } from '../../context/ShopCartContext';
 import { FINAL_STATUSES, formatETB, formatTime } from '../../utils/money';
 
 export default function ShopOrderDetail() {
@@ -15,6 +16,9 @@ export default function ShopOrderDetail() {
   const [rating, setRating] = useState(0);
   const [comment, setComment] = useState('');
   const [sending, setSending] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const { cart, refresh } = useShopCart();
+  const navigate = useNavigate();
 
   const load = () =>
     marketAPI
@@ -54,6 +58,22 @@ export default function ShopOrderDetail() {
   if (loading) return <div className="flex justify-center py-16"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-600 border-t-transparent" /></div>;
   if (!order) return <p className="text-red-600">{error || t('orderNotFound')}</p>;
 
+  const orderAgain = async () => {
+    const otherStore = cart.storeId && cart.storeId !== order.storeDocId && cart.lines.length > 0;
+    if (otherStore && !window.confirm(t('replaceBasketBody', { store: order.store?.storeName || '' }))) return;
+    setReordering(true);
+    setError('');
+    try {
+      const { data } = await marketAPI.reorder(orderId);
+      await refresh();
+      navigate('/shop/cart', { state: { skipped: (data.data.skipped || []).map((s) => s.name) } });
+    } catch (err) {
+      setError(err.response?.data?.data?.skipped ? t('reorderNone') : err.response?.data?.message || t('genericError'));
+    } finally {
+      setReordering(false);
+    }
+  };
+
   const canReview = order.status === 'DELIVERED' && !order.customerReview;
   const active = !FINAL_STATUSES.includes(order.status);
 
@@ -91,6 +111,12 @@ export default function ShopOrderDetail() {
         <p className="text-gray-700">{order.deliveryAddress}</p>
         {order.deliveryNotes && <p className="text-gray-500 mt-1">{t('note', { note: order.deliveryNotes })}</p>}
       </div>
+
+      {FINAL_STATUSES.includes(order.status) && (
+        <button onClick={orderAgain} disabled={reordering} className="btn-primary w-full py-3 disabled:opacity-50">
+          {t('orderAgain')}
+        </button>
+      )}
 
       {canReview && (
         <div className="bg-white rounded-xl p-5 shadow-sm space-y-3">

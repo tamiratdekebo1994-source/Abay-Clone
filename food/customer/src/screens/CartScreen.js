@@ -6,10 +6,11 @@ import { useLang } from '../context/LanguageContext';
 import { COLORS } from '../config';
 import { formatETB } from '../utils/format';
 
-export default function CartScreen({ navigation }) {
+export default function CartScreen({ navigation, route }) {
   const { cart, replace } = useCart();
   const { t } = useLang();
   const lines = cart.lines || [];
+  const skipped = route?.params?.skipped || [];
 
   const changeQuantity = async (index, quantity) => {
     const next = lines
@@ -38,6 +39,7 @@ export default function CartScreen({ navigation }) {
   return (
     <View style={styles.container}>
       <ScrollView contentContainerStyle={styles.list}>
+        {skipped.length > 0 ? <Text style={styles.skipped}>{t('reorderSkipped', { items: skipped.join(', ') })}</Text> : null}
         {cart.problem ? <Text style={styles.problem}>{cart.problem}</Text> : null}
 
         {lines.map((line, index) => (
@@ -79,6 +81,7 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: COLORS.background },
   list: { padding: 16 },
   problem: { backgroundColor: '#FEE2E2', color: COLORS.danger, padding: 12, borderRadius: 10, marginBottom: 12 },
+  skipped: { backgroundColor: '#FEF9C3', color: '#713F12', padding: 12, borderRadius: 10, marginBottom: 12 },
   line: { flexDirection: 'row', backgroundColor: COLORS.white, borderRadius: 12, padding: 14, marginBottom: 10, alignItems: 'center' },
   lineText: { flex: 1 },
   lineName: { fontWeight: '700', color: COLORS.text, fontSize: 16 },

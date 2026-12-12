@@ -19,4 +19,5 @@ export const marketApi = {
   orders: () => api.get('/customer/orders'),
   track: (orderId) => api.get(`/track/${orderId}`),
   review: (orderId, body) => api.post(`/customer/orders/${orderId}/review`, body),
+  reorder: (orderId) => api.post(`/customer/orders/${orderId}/reorder`),
 };

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useShopCart } from '../../context/ShopCartContext';
 import { useShopLang } from '../../context/ShopLanguageContext';
 import { formatETB } from '../../utils/money';
@@ -8,6 +8,8 @@ export default function ShopCart() {
   const { cart, replace } = useShopCart();
   const { t } = useShopLang();
   const navigate = useNavigate();
+  const location = useLocation();
+  const skipped = location.state?.skipped || [];
   const [error, setError] = useState('');
 
   const changeQuantity = async (index, quantity) => {
@@ -37,6 +39,7 @@ export default function ShopCart() {
     <div className="space-y-4">
       <h1 className="text-2xl font-black text-gray-900">{t('yourBasket')}</h1>
 
+      {skipped.length > 0 && <p className="bg-yellow-50 border border-yellow-200 text-yellow-800 rounded-xl p-3 text-sm">{t('reorderSkipped', { items: skipped.join(', ') })}</p>}
       {cart.problem && <p className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm">{cart.problem}</p>}
       {error && <p className="text-sm text-red-600">{error}</p>}
 

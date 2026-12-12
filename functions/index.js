@@ -1978,6 +1978,63 @@ app.delete('/cart', verifyToken, async (req, res) => {
   }
 });
 
+// Puts a past order back in the basket. Keeps only the items the store still sells,
+// with options that still exist, and reports the rest as skipped.
+app.post('/customer/orders/:orderId/reorder', verifyToken, async (req, res) => {
+  try {
+    const phone = await requireCustomer(req, res);
+    if (!phone) return;
+
+    const doc = await db.collection('orders').doc(req.params.orderId).get();
+    if (!doc.exists) return res.status(404).json({ success: false, message: 'Order not found' });
+    const data = doc.data();
+    if (data.recipientPhoneNormalized !== phone) return res.status(403).json({ success: false, message: 'This order is not yours' });
+    if (!data.storeDocId) return res.status(400).json({ success: false, message: 'This order cannot be ordered again' });
+
+    const storeDoc = await db.collection('stores').doc(data.storeDocId).get();
+    if (!storeDoc.exists || storeDoc.data().status !== 'ACTIVE') {
+      return res.status(400).json({ success: false, message: 'This store is not taking orders' });
+    }
+    if (!isStoreOpen(storeDoc.data())) {
+      return res.status(400).json({ success: false, code: 'STORE_CLOSED', message: 'This store is closed right now' });
+    }
+
+    const kept = [];
+    const skipped = [];
+    for (const line of data.items || []) {
+      const itemDoc = await catalogRef(data.storeDocId).doc(line.itemId).get();
+      if (!itemDoc.exists || !itemDoc.data().available) {
+        skipped.push({ name: line.name, reason: 'unavailable' });
+        continue;
+      }
+      const item = itemDoc.data();
+      const options = line.options || {};
+      const optionsStillExist = Object.entries(options).every(([name, choice]) =>
+        (item.options || []).some((o) => o.name === name && o.choices.some((c) => c.name === choice))
+      );
+      if (!optionsStillExist) {
+        skipped.push({ name: line.name, reason: 'options changed' });
+        continue;
+      }
+      kept.push({ itemId: line.itemId, quantity: Math.min(MAX_QUANTITY, Math.max(1, Math.floor(Number(line.quantity)) || 1)), options });
+    }
+
+    if (kept.length === 0) {
+      return res.status(400).json({ success: false, message: 'None of the items from this order are available now', data: { skipped } });
+    }
+
+    const priced = await priceCart(data.storeDocId, kept);
+    await db.collection('carts').doc(req.userId).set({
+      storeDocId: data.storeDocId,
+      lines: kept,
+      updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    res.json({ success: true, data: { storeId: data.storeDocId, ...priced, skipped } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
 app.post('/customer/checkout', verifyToken, async (req, res) => {
   try {
     const phone = await requireCustomer(req, res);

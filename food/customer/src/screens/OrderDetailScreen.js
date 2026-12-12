@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { marketApi } from '../api/marketplace';
 import { errorMessage } from '../api/client';
 import { useLang } from '../context/LanguageContext';
+import { useCart } from '../context/CartContext';
 import { COLORS } from '../config';
 import { formatETB, formatTime } from '../utils/format';
 
 const FINAL_STATUSES = ['DELIVERED', 'DECLINED', 'CANCELLED'];
 
-export default function OrderDetailScreen({ route }) {
+export default function OrderDetailScreen({ route, navigation }) {
   const { orderId, placed } = route.params;
   const { t } = useLang();
+  const { cart, refresh, replace } = useCart();
+  const [reordering, setReordering] = useState(false);
   const [order, setOrder] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -55,6 +58,31 @@ export default function OrderDetailScreen({ route }) {
 
   if (loading && !order) return <ActivityIndicator style={styles.loader} color={COLORS.primary} />;
   if (!order) return <Text style={styles.error}>{error || t('orderNotFound')}</Text>;
+
+  const reorderNow = async () => {
+    setReordering(true);
+    try {
+      const { data } = await marketApi.reorder(orderId);
+      await refresh();
+      navigation.navigate('Cart', { skipped: (data.data.skipped || []).map((s) => s.name) });
+    } catch (err) {
+      Alert.alert(t('couldNotUpdateBasket'), err.response?.data?.data?.skipped ? t('reorderNone') : errorMessage(err));
+    } finally {
+      setReordering(false);
+    }
+  };
+
+  const orderAgain = () => {
+    const otherStore = cart.storeId && cart.storeId !== order.storeDocId && cart.lines.length > 0;
+    if (otherStore) {
+      Alert.alert(t('replaceBasketTitle'), t('replaceBasketBody', { store: order.store?.storeName || '' }), [
+        { text: t('keepBasket'), style: 'cancel' },
+        { text: t('replace'), onPress: reorderNow },
+      ]);
+    } else {
+      reorderNow();
+    }
+  };
 
   const canReview = order.status === 'DELIVERED' && !order.customerReview;
 
@@ -103,6 +131,12 @@ export default function OrderDetailScreen({ route }) {
         <Text style={styles.meta}>{order.deliveryAddress}</Text>
         {order.deliveryNotes ? <Text style={styles.meta}>{t('note', { note: order.deliveryNotes })}</Text> : null}
       </View>
+
+      {FINAL_STATUSES.includes(order.status) && (
+        <Pressable style={[styles.button, reordering && styles.disabled]} onPress={orderAgain} disabled={reordering}>
+          <Text style={styles.buttonText}>{t('orderAgain')}</Text>
+        </Pressable>
+      )}
 
       {canReview && (
         <View style={styles.card}>
