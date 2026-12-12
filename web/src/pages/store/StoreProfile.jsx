@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
 import { storeAPI } from '../../services/api';
+import OpeningHoursEditor, { DEFAULT_HOURS } from '../../components/store/OpeningHoursEditor';
 
 const STORE_TYPES = [
   { value: 'GROCERY', label: '🛒 Grocery', am: 'ምግብ ቤት' },
@@ -39,6 +40,7 @@ export default function StoreProfile() {
           storeName: data.data.storeName || '',
           storeType: data.data.storeType || 'OTHER',
           category: data.data.category || 'GROCERY',
+          openingHours: data.data.openingHours || DEFAULT_HOURS,
           phone: data.data.phone || '',
           address: data.data.address || '',
           city: data.data.city || 'Addis Ababa',
@@ -234,6 +236,8 @@ export default function StoreProfile() {
                 ))}
               </div>
             </div>
+
+            <OpeningHoursEditor value={form.openingHours} onChange={(hours) => field('openingHours', hours)} />
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">What do you sell?</label>

@@ -1026,6 +1026,11 @@ app.patch('/store/profile', verifyToken, async (req, res) => {
       if (!category) return res.status(400).json({ success: false, message: 'category must be GROCERY or FOOD' });
       update.category = category;
     }
+    if (req.body.openingHours !== undefined) {
+      const { value, error } = normalizeOpeningHours(req.body.openingHours);
+      if (error) return res.status(400).json({ success: false, message: error });
+      update.openingHours = value;
+    }
     if (storeName !== undefined) update.storeName = storeName;
     if (storeType !== undefined) update.storeType = storeType;
     if (phone !== undefined) update.phone = phone;
@@ -1587,6 +1592,44 @@ const roundMoney = (n) => Math.round(n * 100) / 100;
 // Stores created before categories existed are grocery stores.
 const storeCategoryOf = (storeData) => storeData.category || 'GROCERY';
 
+// Opening hours: one entry per weekday, times in Addis Ababa time (UTC+3, no DST).
+const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const HH_MM = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+const normalizeOpeningHours = (input) => {
+  if (input === null) return { value: null };
+  if (typeof input !== 'object') return { error: 'openingHours must be an object keyed by day' };
+  const value = {};
+  for (const day of WEEKDAY_KEYS) {
+    const entry = input[day];
+    if (!entry || typeof entry !== 'object') return { error: `Hours for ${day} are required` };
+    if (entry.closed) {
+      value[day] = { closed: true };
+      continue;
+    }
+    if (!HH_MM.test(entry.open || '') || !HH_MM.test(entry.close || '')) {
+      return { error: `Hours for ${day} need open and close times as HH:MM` };
+    }
+    value[day] = { closed: false, open: entry.open, close: entry.close };
+  }
+  return { value };
+};
+
+// Stores with no hours set are treated as open (stores created before hours existed).
+const isStoreOpen = (storeData, now = new Date()) => {
+  const hours = storeData.openingHours;
+  if (!hours) return true;
+  const local = new Date(now.getTime() + 3 * 60 * 60 * 1000);
+  const day = hours[WEEKDAY_KEYS[local.getUTCDay()]];
+  if (!day || day.closed) return false;
+  const toMinutes = (hhmm) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+  const minutes = local.getUTCHours() * 60 + local.getUTCMinutes();
+  const open = toMinutes(day.open);
+  const close = toMinutes(day.close);
+  // A close time earlier than the open time means the store closes after midnight.
+  return close > open ? minutes >= open && minutes < close : minutes >= open || minutes < close;
+};
+
 const validateCatalogItem = (body) => {
   const name = String(body.name || '').trim();
   const price = Number(body.price);
@@ -1696,6 +1739,79 @@ app.delete('/store/catalog/:itemId', verifyToken, async (req, res) => {
   }
 });
 
+// Bulk import from a spreadsheet. Rows match by sku: a known sku updates that
+// product (options are kept), anything else creates a new product.
+app.post('/store/catalog/import', verifyToken, async (req, res) => {
+  try {
+    const storeDoc = await getStoreDocByUserId(req.userId);
+    if (!storeDoc) return res.status(404).json({ success: false, message: 'Store profile not found' });
+
+    const rows = req.body.rows;
+    if (!Array.isArray(rows) || rows.length === 0) return res.status(400).json({ success: false, message: 'No rows to import' });
+    if (rows.length > 2000) return res.status(400).json({ success: false, message: 'Import at most 2000 rows at a time' });
+
+    const ref = catalogRef(storeDoc.id);
+    const existing = await ref.get();
+    const bySku = {};
+    existing.forEach((d) => {
+      if (d.data().sku) bySku[d.data().sku] = d.id;
+    });
+
+    const parseAvailable = (value) => !['no', 'false', '0'].includes(String(value ?? '').trim().toLowerCase());
+    const errors = [];
+    const ops = [];
+    const seenSkus = new Set();
+    const now = admin.firestore.FieldValue.serverTimestamp();
+
+    rows.forEach((row, i) => {
+      const rowNumber = i + 1;
+      const body = {
+        name: row.name,
+        price: row.price,
+        label: row.section,
+        description: row.description,
+        available: parseAvailable(row.available),
+      };
+      const error = validateCatalogItem(body);
+      if (error) return errors.push({ row: rowNumber, message: error });
+
+      const sku = row.sku ? String(row.sku).trim() : null;
+      if (sku && seenSkus.has(sku)) return errors.push({ row: rowNumber, message: `Duplicate sku ${sku} in this file` });
+      if (sku) seenSkus.add(sku);
+
+      // options are not in the spreadsheet, so updates leave them as they are.
+      const { options, ...fields } = catalogItemDoc(body);
+      if (sku && bySku[sku]) {
+        ops.push({ kind: 'update', ref: ref.doc(bySku[sku]), data: { ...fields, sku, updatedAt: now } });
+      } else {
+        const newRef = ref.doc();
+        if (sku) bySku[sku] = newRef.id;
+        ops.push({ kind: 'create', ref: newRef, data: { ...catalogItemDoc(body), sku, createdAt: now, updatedAt: now } });
+      }
+    });
+
+    let created = 0;
+    let updated = 0;
+    for (let i = 0; i < ops.length; i += 400) {
+      const batch = db.batch();
+      ops.slice(i, i + 400).forEach((op) => {
+        if (op.kind === 'create') {
+          batch.set(op.ref, op.data);
+          created++;
+        } else {
+          batch.update(op.ref, op.data);
+          updated++;
+        }
+      });
+      await batch.commit();
+    }
+
+    res.json({ success: true, data: { created, updated, errors } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
 // ─── Public browsing (no login) ──────────────────────────────────────────────
 
 app.get('/marketplace/stores', async (req, res) => {
@@ -1718,6 +1834,8 @@ app.get('/marketplace/stores', async (req, res) => {
         description: data.description || null,
         lat: data.lat ?? null,
         lng: data.lng ?? null,
+        openingHours: data.openingHours || null,
+        isOpenNow: isStoreOpen(data),
       }))
       .sort((a, b) => a.storeName.localeCompare(b.storeName));
     res.json({ success: true, data: { category, stores } });
@@ -1736,7 +1854,7 @@ app.get('/marketplace/stores/:storeId/catalog', async (req, res) => {
     const items = snap.docs
       .map((d) => ({ id: d.id, ...d.data() }))
       .sort((a, b) => a.name.localeCompare(b.name));
-    res.json({ success: true, data: { store: { id: storeDoc.id, storeName: storeDoc.data().storeName, category: storeCategoryOf(storeDoc.data()) }, items } });
+    res.json({ success: true, data: { store: { id: storeDoc.id, storeName: storeDoc.data().storeName, category: storeCategoryOf(storeDoc.data()), openingHours: storeDoc.data().openingHours || null, isOpenNow: isStoreOpen(storeDoc.data()) }, items } });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
@@ -1832,6 +1950,9 @@ app.put('/cart', verifyToken, async (req, res) => {
     if (!storeDoc.exists || storeDoc.data().status !== 'ACTIVE') {
       return res.status(400).json({ success: false, message: 'This store is not taking orders' });
     }
+    if (!isStoreOpen(storeDoc.data())) {
+      return res.status(400).json({ success: false, code: 'STORE_CLOSED', message: 'This store is closed right now' });
+    }
 
     const priced = await priceCart(storeId, lines);
     await db.collection('carts').doc(req.userId).set({
@@ -1885,6 +2006,9 @@ app.post('/customer/checkout', verifyToken, async (req, res) => {
       return res.status(400).json({ success: false, message: 'This store is not taking orders' });
     }
     const store = storeDoc.data();
+    if (!isStoreOpen(store)) {
+      return res.status(400).json({ success: false, code: 'STORE_CLOSED', message: 'This store is closed right now' });
+    }
 
     const priced = await priceCart(storeDocId, lines);
     const fare = await computeFareEstimate({

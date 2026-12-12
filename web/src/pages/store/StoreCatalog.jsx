@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { storeAPI } from '../../services/api';
+import ImportCatalogModal from '../../components/store/ImportCatalogModal';
 
 const EMPTY_FORM = { name: '', description: '', price: '', label: '', available: true, options: [] };
 const EMPTY_OPTION = { name: '', required: false, choices: [{ name: '', priceDelta: 0 }] };
@@ -12,6 +13,7 @@ export default function StoreCatalog() {
   const [isLoading, setIsLoading] = useState(true);
   const [editor, setEditor] = useState(null); // { id: string|null, form }
   const [saving, setSaving] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [error, setError] = useState('');
 
   const isFood = category === 'FOOD';
@@ -131,7 +133,10 @@ export default function StoreCatalog() {
               : 'Products customers can add to their basket.'}
           </p>
         </div>
-        <button onClick={openNew} className="btn-primary">+ Add {noun.toLowerCase()}</button>
+        <div className="flex gap-2">
+          <button onClick={() => setShowImport(true)} className="border border-primary-600 text-primary-700 rounded-lg px-4 py-2 font-bold text-sm">Import spreadsheet</button>
+          <button onClick={openNew} className="btn-primary">+ Add {noun.toLowerCase()}</button>
+        </div>
       </div>
 
       {error && <div className="bg-red-50 border border-red-200 rounded-xl p-3 text-sm text-red-700">⚠ {error}</div>}
@@ -185,6 +190,8 @@ export default function StoreCatalog() {
           </table>
         )}
       </div>
+
+      {showImport && <ImportCatalogModal onClose={() => setShowImport(false)} onImported={load} />}
 
       {editor && (
         <div className="fixed inset-0 bg-black/40 flex items-center justify-center p-4 z-50">

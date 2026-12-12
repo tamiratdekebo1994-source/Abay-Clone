@@ -47,7 +47,12 @@ export default function ShopBrowse() {
         <div className="grid gap-3 sm:grid-cols-2">
           {stores.map((s) => (
             <Link key={s.id} to={`/shop/stores/${s.id}`} className="bg-white rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
-              <p className="font-black text-gray-900">{s.storeName}</p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-black text-gray-900">{s.storeName}</p>
+                <span className={`text-xs font-bold px-2 py-1 rounded-full ${s.isOpenNow ? 'bg-green-100 text-green-700' : 'bg-gray-200 text-gray-600'}`}>
+                  {s.isOpenNow ? 'Open now' : 'Closed'}
+                </span>
+              </div>
               <p className="text-sm text-gray-500 mt-1">{[s.subcity, s.city].filter(Boolean).join(', ')}</p>
               {s.description && <p className="text-sm text-gray-600 mt-2 line-clamp-2">{s.description}</p>}
             </Link>

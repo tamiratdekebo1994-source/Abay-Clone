@@ -58,7 +58,10 @@ export default function HomeScreen({ navigation }) {
           ListEmptyComponent={<Text style={styles.empty}>No {category === 'FOOD' ? 'restaurants' : 'shops'} open right now.</Text>}
           renderItem={({ item }) => (
             <Pressable style={styles.card} onPress={() => navigation.navigate('Store', { storeId: item.id, storeName: item.storeName })}>
-              <Text style={styles.storeName}>{item.storeName}</Text>
+              <View style={styles.nameRow}>
+                <Text style={styles.storeName}>{item.storeName}</Text>
+                <Text style={[styles.openBadge, !item.isOpenNow && styles.closedBadge]}>{item.isOpenNow ? 'Open now' : 'Closed'}</Text>
+              </View>
               <Text style={styles.storeMeta}>{[item.subcity, item.city].filter(Boolean).join(', ')}</Text>
               {item.description ? <Text style={styles.storeDesc} numberOfLines={2}>{item.description}</Text> : null}
             </Pressable>
@@ -79,6 +82,9 @@ const styles = StyleSheet.create({
   list: { paddingHorizontal: 16, paddingBottom: 24 },
   card: { backgroundColor: COLORS.white, borderRadius: 14, padding: 16, marginBottom: 12 },
   storeName: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  nameRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  openBadge: { fontSize: 12, fontWeight: '700', color: '#166534', backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  closedBadge: { color: COLORS.muted, backgroundColor: COLORS.border },
   storeMeta: { color: COLORS.muted, marginTop: 4 },
   storeDesc: { color: COLORS.text, marginTop: 6 },
   loader: { marginTop: 40 },

@@ -71,6 +71,9 @@ export default function ShopStore() {
       <div>
         <Link to="/shop" className="text-sm text-gray-500 hover:text-primary">← All {store?.category === 'FOOD' ? 'restaurants' : 'shops'}</Link>
         <h1 className="text-2xl font-black text-gray-900 mt-1">{store?.storeName}</h1>
+        {store?.isOpenNow === false && (
+          <p className="mt-2 bg-gray-100 text-gray-700 rounded-lg p-3 text-sm">This store is closed right now. You can browse, but you can't order until it opens.</p>
+        )}
       </div>
 
       {error && <p className="text-sm text-red-600">{error}</p>}
@@ -85,7 +88,7 @@ export default function ShopStore() {
               <button
                 key={item.id}
                 onClick={() => setSelected(item)}
-                disabled={saving}
+                disabled={saving || store?.isOpenNow === false}
                 className="w-full bg-white rounded-xl p-4 shadow-sm flex items-center justify-between text-left hover:shadow-md"
               >
                 <div className="pr-4">

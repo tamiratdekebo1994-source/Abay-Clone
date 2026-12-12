@@ -66,6 +66,7 @@ export const storeAPI = {
   getProfile: () => api.get('/store/profile'),
   updateProfile: (data) => api.patch('/store/profile', data),
   getCatalog: () => api.get('/store/catalog'),
+  importItems: (rows) => api.post('/store/catalog/import', { rows }),
   createItem: (data) => api.post('/store/catalog', data),
   updateItem: (itemId, data) => api.patch(`/store/catalog/${itemId}`, data),
   deleteItem: (itemId) => api.delete(`/store/catalog/${itemId}`),
