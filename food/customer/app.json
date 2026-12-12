@@ -25,7 +25,12 @@
         "foregroundImage": "./assets/icon.png",
         "backgroundColor": "#1B4332"
       },
-      "permissions": ["ACCESS_FINE_LOCATION", "ACCESS_COARSE_LOCATION"]
+      "permissions": [
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_COARSE_LOCATION",
+        "android.permission.ACCESS_FINE_LOCATION"
+      ]
     },
     "plugins": [
       "expo-secure-store",
@@ -36,6 +41,12 @@
         }
       ]
     ],
-    "scheme": "etspark-customer"
+    "scheme": "etspark-customer",
+    "extra": {
+      "eas": {
+        "projectId": "f6408598-c41f-4bb6-affb-1e501d17f311"
+      }
+    },
+    "owner": "tamiratdekebo1994"
   }
 }
