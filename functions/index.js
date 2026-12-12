@@ -1546,8 +1546,26 @@ app.post('/customer/orders/:orderId/review', verifyToken, async (req, res) => {
 // Delivery fares reuse computeFareEstimate, so driver earnings are unchanged.
 
 const STORE_CATEGORIES = ['GROCERY', 'FOOD'];
-const PAYMENT_METHODS = ['CASH', 'TELEBIRR', 'CBE_BIRR', 'CHAPA', 'CARD'];
-const PAYMENT_METHODS_LIVE = ['CASH'];
+// Payment methods and their on/off switches live in paymentSettings/default, so they
+// can be turned on from the admin panel without a deploy. Only cash starts enabled.
+const DEFAULT_PAYMENT_METHODS = {
+  CASH: { label: 'Cash on delivery', enabled: true },
+  TELEBIRR: { label: 'Telebirr', enabled: false },
+  CBE_BIRR: { label: 'CBE Birr', enabled: false },
+  CHAPA: { label: 'Chapa', enabled: false },
+  CARD: { label: 'Card', enabled: false },
+};
+
+async function getPaymentMethods() {
+  const doc = await db.collection('paymentSettings').doc('default').get();
+  const saved = doc.exists ? (doc.data().methods || {}) : {};
+  return Object.fromEntries(
+    Object.entries(DEFAULT_PAYMENT_METHODS).map(([code, def]) => [
+      code,
+      { code, label: def.label, enabled: saved[code]?.enabled ?? def.enabled },
+    ])
+  );
+}
 const MAX_CART_LINES = 50;
 // Commission the platform keeps from goods sales. Overridable per store (stores.commissionPercent).
 const DEFAULT_STORE_COMMISSION_PERCENT = 15;
@@ -1846,11 +1864,12 @@ app.post('/customer/checkout', verifyToken, async (req, res) => {
     }
 
     const method = String(req.body.paymentMethod || 'CASH').toUpperCase();
-    if (!PAYMENT_METHODS.includes(method)) {
+    const methods = await getPaymentMethods();
+    if (!methods[method]) {
       return res.status(400).json({ success: false, message: 'Unknown payment method' });
     }
-    if (!PAYMENT_METHODS_LIVE.includes(method)) {
-      return res.status(400).json({ success: false, code: 'PAYMENT_COMING_SOON', message: `${method} payments are coming soon. Please choose cash on delivery.` });
+    if (!methods[method].enabled) {
+      return res.status(400).json({ success: false, code: 'PAYMENT_COMING_SOON', message: `${methods[method].label} is coming soon. Please choose cash on delivery.` });
     }
 
     const cartDoc = await db.collection('carts').doc(req.userId).get();
@@ -1907,7 +1926,7 @@ app.post('/customer/checkout', verifyToken, async (req, res) => {
       storeCommission,
       storePayout,
       payoutStatus: 'UNPAID',
-      paymentMethod: 'CASH',
+      paymentMethod: method,
       paymentStatus: 'UNPAID',
       status: 'PENDING_STORE',
       createdAt: admin.firestore.FieldValue.serverTimestamp(),
@@ -1917,6 +1936,16 @@ app.post('/customer/checkout', verifyToken, async (req, res) => {
     res.json({ success: true, data: { id: docRef.id, orderNumber, grandTotal, status: 'PENDING_STORE' } });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// Which payment methods checkout offers. Customers see "coming soon" for disabled ones.
+app.get('/payment-methods', async (req, res) => {
+  try {
+    const methods = await getPaymentMethods();
+    res.json({ success: true, data: { methods: Object.values(methods).map((m) => ({ code: m.code, label: m.label, available: m.enabled })) } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
   }
 });
 
@@ -2001,6 +2030,32 @@ app.post('/store/orders/:orderId/decline', verifyToken, async (req, res) => {
       declinedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
     res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// ─── Payment method switches (admin) ─────────────────────────────────────────
+
+app.get('/admin/payment-methods', async (req, res) => {
+  try {
+    const methods = await getPaymentMethods();
+    res.json({ success: true, data: { methods: Object.values(methods) } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.patch('/admin/payment-methods/:code', async (req, res) => {
+  try {
+    const code = String(req.params.code || '').toUpperCase();
+    if (!DEFAULT_PAYMENT_METHODS[code]) return res.status(404).json({ success: false, message: 'Unknown payment method' });
+    if (typeof req.body.enabled !== 'boolean') return res.status(400).json({ success: false, message: 'enabled must be true or false' });
+
+    await db.collection('paymentSettings').doc('default').set({
+      methods: { [code]: { enabled: req.body.enabled, updatedAt: admin.firestore.FieldValue.serverTimestamp(), updatedBy: req.userId } },
+    }, { merge: true });
+    res.json({ success: true, data: { code, enabled: req.body.enabled } });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
