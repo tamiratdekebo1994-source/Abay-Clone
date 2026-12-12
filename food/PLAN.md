@@ -1,23 +1,25 @@
-# Food ordering app — plan
+# Gursha — grocery and food delivery
 
-## Decisions
-- **Name (working):** Gursha. Placeholder — check App Store and Play Store name availability before the first build. Easy to rename later.
-- **Location:** `food/` folder inside this repo. Shares the Firebase project (`abay-clone-project-36721`) and the Cloud Functions backend with ET Spark. The courier app (`mobile/`) and web panel (`web/`) are not changed by this work.
-- **Payment at launch:** every method appears in checkout. Cash on delivery works. The others show "Coming Soon" and are disabled until their provider accounts exist.
-- **Platforms:** a React web app for customers and a web panel for restaurants, plus a native customer app (Expo, iOS and Android).
+## Decisions (updated)
+- **One platform, two categories:** Grocery (Carrefour and other shops) and Food (restaurants). One customer app, one cart, one account, one driver pool.
+- **Launch both at the same time** in Addis Ababa.
+- **Name (working):** Gursha. Check App Store and Play Store availability before the first build.
+- **Location:** this repo. The courier app (`mobile/`) and web panel (`web/`) for ET Spark stay unchanged. Shared Firebase project and Cloud Functions.
+- **Payment at launch:** all methods shown in checkout. Cash on delivery is live; other methods show "Coming Soon".
+- **Platforms:** customer web app, store web panel (grocery and restaurants), native customer app (Expo, iOS and Android).
 
-## Milestones
-1. **Foundation** — `food/` project structure, shared Firebase config, data model, backend routes for restaurants, menus, carts and orders.
-2. **Restaurant panel (web)** — sign up, menu management, opening hours, incoming orders, accept/decline, set prep time.
-3. **Customer app (web + native)** — browse restaurants, menu, cart, checkout with all payment options (cash live, others "Coming Soon"), order tracking.
-4. **Dispatch timing** — assign a driver so pickup happens when the food is ready (prep time + drive time). Reuses the existing driver app.
-5. **Pilot** — one city, a few restaurants, then expand.
+## Build order
+1. **Shared foundation** — store `category` (GROCERY | FOOD), catalog model, basket and checkout API, order types.
+2. **Store panel** — catalog management (products for grocery, menus for food), opening hours, incoming orders, accept/decline, prep time for food.
+3. **Customer app (web + native)** — browse by category, store page, basket, checkout (cash live, others "Coming Soon"), order tracking.
+4. **Dispatch** — grocery: dispatch on accept. Food: dispatch so pickup matches the prep-ready time. Reuses the driver app.
+5. **Pilot** — Addis Ababa, Carrefour plus a set of restaurants.
 
 ## Data model (draft)
-- `restaurants/{id}` — name, address, location, opening hours, prep-time default, ownerUid, status
-- `restaurants/{id}/menuItems/{id}` — name, description, price (ETB), category, available, photo URL
-- `carts/{customerUid}` — restaurantId, items[], updatedAt
-- `foodOrders/{id}` — customerUid, restaurantId, items[], subtotal, deliveryFee, total, paymentMethod, paymentStatus, status, prepMinutes, readyAt, driverId, deliveryAddress, timestamps
+- `stores/{id}` — existing collection, add `category` (GROCERY | FOOD), opening hours, prepMinutes (food default)
+- `stores/{id}/catalogItems/{id}` — name, description, price (ETB), category label, available, photo URL. Grocery products and food menu items use the same shape; food items also have options.
+- `carts/{customerUid}` — storeId, items[], updatedAt. One cart per customer, one store at a time.
+- `orders` — existing collection, add `orderType` (GROCERY | FOOD), `items[]`, `subtotal`, `deliveryFee`, `total`, `paymentMethod`, `paymentStatus`, `prepMinutes` and `readyAt` (food only).
 
 ## Blocker
-Cloud Functions deploys are blocked until billing on `abay-clone-project-36721` is active. Both products depend on it.
+Cloud Functions deploys need active billing on `abay-clone-project-36721`.
