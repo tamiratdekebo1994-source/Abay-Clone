@@ -1,0 +1,150 @@
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { marketApi } from '../api/marketplace';
+import { errorMessage } from '../api/client';
+import { COLORS } from '../config';
+import { formatETB, formatTime, statusLabel } from '../utils/format';
+
+const FINAL_STATUSES = ['DELIVERED', 'DECLINED', 'CANCELLED'];
+
+export default function OrderDetailScreen({ route }) {
+  const { orderId, placed } = route.params;
+  const [order, setOrder] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [rating, setRating] = useState(0);
+  const [comment, setComment] = useState('');
+  const [sending, setSending] = useState(false);
+
+  const load = async () => {
+    try {
+      const { data } = await marketApi.track(orderId);
+      setOrder(data.data);
+      setError('');
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  // Keep the status fresh while the order is still moving.
+  useEffect(() => {
+    load();
+    const timer = setInterval(() => {
+      if (order && FINAL_STATUSES.includes(order.status)) return;
+      load();
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [orderId, order?.status]);
+
+  const sendReview = async () => {
+    if (!rating) return;
+    setSending(true);
+    try {
+      await marketApi.review(orderId, { rating, comment: comment.trim() });
+      await load();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  if (loading && !order) return <ActivityIndicator style={styles.loader} color={COLORS.primary} />;
+  if (!order) return <Text style={styles.error}>{error || 'Order not found.'}</Text>;
+
+  const canReview = order.status === 'DELIVERED' && !order.customerReview;
+
+  return (
+    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+      {placed ? <Text style={styles.placed}>Order placed! We've sent it to the store.</Text> : null}
+
+      <View style={styles.card}>
+        <Text style={styles.orderNumber}>Order #{order.orderNumber}</Text>
+        <Text style={styles.status}>{statusLabel(order.status)}</Text>
+        {order.readyAt && !FINAL_STATUSES.includes(order.status) ? (
+          <Text style={styles.ready}>Ready around {formatTime(order.readyAt)}</Text>
+        ) : null}
+        {order.store?.storeName ? <Text style={styles.meta}>From {order.store.storeName}</Text> : null}
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.section}>Items</Text>
+        {(order.items || []).map((item, i) => (
+          <View key={`${item.itemId}-${i}`} style={styles.itemRow}>
+            <Text style={styles.itemText}>
+              {item.quantity} × {item.name}
+              {item.optionLabels?.length ? `\n${item.optionLabels.join(' · ')}` : ''}
+            </Text>
+            <Text style={styles.itemText}>{formatETB(item.lineTotal)}</Text>
+          </View>
+        ))}
+        <View style={styles.totalRow}>
+          <Text style={styles.meta}>Subtotal</Text>
+          <Text style={styles.meta}>{formatETB(order.subtotal)}</Text>
+        </View>
+        <View style={styles.totalRow}>
+          <Text style={styles.meta}>Delivery</Text>
+          <Text style={styles.meta}>{formatETB(order.totalAmount)}</Text>
+        </View>
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>Total</Text>
+          <Text style={styles.totalLabel}>{formatETB(order.grandTotal ?? order.totalAmount)}</Text>
+        </View>
+        <Text style={styles.meta}>Paid on delivery · {order.paymentMethod}</Text>
+      </View>
+
+      <View style={styles.card}>
+        <Text style={styles.section}>Delivering to</Text>
+        <Text style={styles.meta}>{order.deliveryAddress}</Text>
+        {order.deliveryNotes ? <Text style={styles.meta}>Note: {order.deliveryNotes}</Text> : null}
+      </View>
+
+      {canReview && (
+        <View style={styles.card}>
+          <Text style={styles.section}>How was your delivery?</Text>
+          <View style={styles.stars}>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <Pressable key={n} onPress={() => setRating(n)}>
+                <Text style={[styles.star, n <= rating && styles.starOn]}>★</Text>
+              </Pressable>
+            ))}
+          </View>
+          <TextInput style={styles.input} value={comment} onChangeText={setComment} placeholder="Anything to add? (optional)" maxLength={500} />
+          <Pressable style={[styles.button, (!rating || sending) && styles.disabled]} onPress={sendReview} disabled={!rating || sending}>
+            <Text style={styles.buttonText}>{sending ? 'Sending…' : 'Submit rating'}</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {order.customerReview && <Text style={styles.meta}>Thanks! You rated this delivery {order.customerReview.rating} ★</Text>}
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  content: { padding: 16, paddingBottom: 40 },
+  loader: { flex: 1, marginTop: 40 },
+  placed: { backgroundColor: COLORS.primary, color: COLORS.accent, padding: 14, borderRadius: 12, fontWeight: '700', textAlign: 'center', marginBottom: 12 },
+  card: { backgroundColor: COLORS.white, borderRadius: 14, padding: 16, marginBottom: 12 },
+  orderNumber: { fontSize: 18, fontWeight: '800', color: COLORS.primary },
+  status: { fontSize: 16, fontWeight: '700', color: COLORS.text, marginTop: 4 },
+  ready: { color: COLORS.primary, marginTop: 4, fontWeight: '600' },
+  section: { fontWeight: '800', color: COLORS.primary, marginBottom: 8 },
+  meta: { color: COLORS.muted, marginTop: 4 },
+  itemRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 8 },
+  itemText: { color: COLORS.text, flexShrink: 1 },
+  totalRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 6 },
+  totalLabel: { fontWeight: '800', color: COLORS.text },
+  stars: { flexDirection: 'row', justifyContent: 'center', marginBottom: 10 },
+  star: { fontSize: 36, color: COLORS.border, marginHorizontal: 4 },
+  starOn: { color: COLORS.accent },
+  input: { borderWidth: 1, borderColor: COLORS.border, borderRadius: 10, padding: 12, marginBottom: 10 },
+  button: { backgroundColor: COLORS.primary, borderRadius: 12, padding: 14, alignItems: 'center' },
+  buttonText: { color: COLORS.accent, fontWeight: '800' },
+  disabled: { opacity: 0.5 },
+  error: { color: COLORS.danger, textAlign: 'center', marginTop: 12 },
+});

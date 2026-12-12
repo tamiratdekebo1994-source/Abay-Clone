@@ -1,0 +1,87 @@
+import React, { useEffect, useState } from 'react';
+import { ActivityIndicator, FlatList, Pressable, RefreshControl, StyleSheet, Text, View } from 'react-native';
+import { marketApi } from '../api/marketplace';
+import { errorMessage } from '../api/client';
+import { COLORS } from '../config';
+
+const CATEGORIES = [
+  { value: 'FOOD', label: 'Food' },
+  { value: 'GROCERY', label: 'Grocery' },
+];
+
+export default function HomeScreen({ navigation }) {
+  const [category, setCategory] = useState('FOOD');
+  const [stores, setStores] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState('');
+
+  const load = async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setError('');
+    try {
+      const { data } = await marketApi.stores(category);
+      setStores(data.data.stores);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  };
+
+  useEffect(() => {
+    load();
+  }, [category]);
+
+  return (
+    <View style={styles.container}>
+      <View style={styles.segment}>
+        {CATEGORIES.map((c) => (
+          <Pressable key={c.value} onPress={() => setCategory(c.value)} style={[styles.segmentItem, category === c.value && styles.segmentActive]}>
+            <Text style={[styles.segmentText, category === c.value && styles.segmentTextActive]}>{c.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+
+      {loading ? (
+        <ActivityIndicator style={styles.loader} color={COLORS.primary} />
+      ) : (
+        <FlatList
+          data={stores}
+          keyExtractor={(s) => s.id}
+          contentContainerStyle={styles.list}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => load(true)} />}
+          ListEmptyComponent={<Text style={styles.empty}>No {category === 'FOOD' ? 'restaurants' : 'shops'} open right now.</Text>}
+          renderItem={({ item }) => (
+            <Pressable style={styles.card} onPress={() => navigation.navigate('Store', { storeId: item.id, storeName: item.storeName })}>
+              <Text style={styles.storeName}>{item.storeName}</Text>
+              <Text style={styles.storeMeta}>{[item.subcity, item.city].filter(Boolean).join(', ')}</Text>
+              {item.description ? <Text style={styles.storeDesc} numberOfLines={2}>{item.description}</Text> : null}
+            </Pressable>
+          )}
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: COLORS.background },
+  segment: { flexDirection: 'row', margin: 16, backgroundColor: COLORS.white, borderRadius: 12, padding: 4 },
+  segmentItem: { flex: 1, padding: 10, borderRadius: 10, alignItems: 'center' },
+  segmentActive: { backgroundColor: COLORS.primary },
+  segmentText: { fontWeight: '700', color: COLORS.muted },
+  segmentTextActive: { color: COLORS.accent },
+  list: { paddingHorizontal: 16, paddingBottom: 24 },
+  card: { backgroundColor: COLORS.white, borderRadius: 14, padding: 16, marginBottom: 12 },
+  storeName: { fontSize: 17, fontWeight: '800', color: COLORS.text },
+  storeMeta: { color: COLORS.muted, marginTop: 4 },
+  storeDesc: { color: COLORS.text, marginTop: 6 },
+  loader: { marginTop: 40 },
+  empty: { textAlign: 'center', color: COLORS.muted, marginTop: 40 },
+  error: { color: COLORS.danger, textAlign: 'center', margin: 16 },
+});
