@@ -154,4 +154,5 @@ export const marketAPI = {
   checkout: (data) => api.post('/customer/checkout', data),
   track: (orderId) => api.get(`/track/${orderId}`),
   reorder: (orderId) => api.post(`/customer/orders/${orderId}/reorder`),
+  cancel: (orderId) => api.post(`/customer/orders/${orderId}/cancel`),
 };

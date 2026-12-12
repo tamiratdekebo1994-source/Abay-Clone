@@ -20,4 +20,5 @@ export const marketApi = {
   track: (orderId) => api.get(`/track/${orderId}`),
   review: (orderId, body) => api.post(`/customer/orders/${orderId}/review`, body),
   reorder: (orderId) => api.post(`/customer/orders/${orderId}/reorder`),
+  cancel: (orderId) => api.post(`/customer/orders/${orderId}/cancel`),
 };

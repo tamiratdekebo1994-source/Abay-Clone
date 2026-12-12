@@ -84,6 +84,22 @@ export default function OrderDetailScreen({ route, navigation }) {
     }
   };
 
+  const cancelNow = async () => {
+    try {
+      await marketApi.cancel(orderId);
+      await load();
+    } catch (err) {
+      Alert.alert(t('cancelOrder'), err.response?.data?.code === 'CANNOT_CANCEL' ? t('cannotCancelNow') : errorMessage(err));
+    }
+  };
+
+  const cancelOrder = () => {
+    Alert.alert(t('cancelOrder'), t('cancelConfirm'), [
+      { text: t('cancel'), style: 'cancel' },
+      { text: t('cancelOrder'), style: 'destructive', onPress: cancelNow },
+    ]);
+  };
+
   const canReview = order.status === 'DELIVERED' && !order.customerReview;
 
   return (
@@ -131,6 +147,12 @@ export default function OrderDetailScreen({ route, navigation }) {
         <Text style={styles.meta}>{order.deliveryAddress}</Text>
         {order.deliveryNotes ? <Text style={styles.meta}>{t('note', { note: order.deliveryNotes })}</Text> : null}
       </View>
+
+      {order.status === 'PENDING_STORE' && (
+        <Pressable style={styles.cancelButton} onPress={cancelOrder}>
+          <Text style={styles.cancelText}>{t('cancelOrder')}</Text>
+        </Pressable>
+      )}
 
       {FINAL_STATUSES.includes(order.status) && (
         <Pressable style={[styles.button, reordering && styles.disabled]} onPress={orderAgain} disabled={reordering}>
@@ -183,5 +205,7 @@ const styles = StyleSheet.create({
   button: { backgroundColor: COLORS.primary, borderRadius: 12, padding: 14, alignItems: 'center' },
   buttonText: { color: COLORS.accent, fontWeight: '800' },
   disabled: { opacity: 0.5 },
+  cancelButton: { borderWidth: 1, borderColor: COLORS.danger, borderRadius: 12, padding: 14, alignItems: 'center', marginBottom: 12 },
+  cancelText: { color: COLORS.danger, fontWeight: '800' },
   error: { color: COLORS.danger, textAlign: 'center', marginTop: 12 },
 });

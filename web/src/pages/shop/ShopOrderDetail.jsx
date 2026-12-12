@@ -74,6 +74,17 @@ export default function ShopOrderDetail() {
     }
   };
 
+  const cancelOrder = async () => {
+    if (!window.confirm(t('cancelConfirm'))) return;
+    setError('');
+    try {
+      await marketAPI.cancel(orderId);
+      await load();
+    } catch (err) {
+      setError(err.response?.data?.code === 'CANNOT_CANCEL' ? t('cannotCancelNow') : err.response?.data?.message || t('genericError'));
+    }
+  };
+
   const canReview = order.status === 'DELIVERED' && !order.customerReview;
   const active = !FINAL_STATUSES.includes(order.status);
 
@@ -111,6 +122,12 @@ export default function ShopOrderDetail() {
         <p className="text-gray-700">{order.deliveryAddress}</p>
         {order.deliveryNotes && <p className="text-gray-500 mt-1">{t('note', { note: order.deliveryNotes })}</p>}
       </div>
+
+      {order.status === 'PENDING_STORE' && (
+        <button onClick={cancelOrder} className="w-full border border-red-300 text-red-700 rounded-xl py-3 font-bold">
+          {t('cancelOrder')}
+        </button>
+      )}
 
       {FINAL_STATUSES.includes(order.status) && (
         <button onClick={orderAgain} disabled={reordering} className="btn-primary w-full py-3 disabled:opacity-50">

@@ -1980,6 +1980,33 @@ app.delete('/cart', verifyToken, async (req, res) => {
 
 // Puts a past order back in the basket. Keeps only the items the store still sells,
 // with options that still exist, and reports the rest as skipped.
+// Customers can cancel only before the store accepts. After that the store has started the order.
+app.post('/customer/orders/:orderId/cancel', verifyToken, async (req, res) => {
+  try {
+    const phone = await requireCustomer(req, res);
+    if (!phone) return;
+
+    const orderRef = db.collection('orders').doc(req.params.orderId);
+    const doc = await orderRef.get();
+    if (!doc.exists) return res.status(404).json({ success: false, message: 'Order not found' });
+    const data = doc.data();
+    if (data.recipientPhoneNormalized !== phone) return res.status(403).json({ success: false, message: 'This order is not yours' });
+    if (data.status !== 'PENDING_STORE') {
+      return res.status(400).json({ success: false, code: 'CANNOT_CANCEL', message: 'The store has already accepted this order, so it cannot be cancelled here' });
+    }
+
+    await orderRef.update({
+      status: 'CANCELLED',
+      cancelReason: req.body?.reason ? String(req.body.reason).slice(0, 200) : 'Cancelled by customer',
+      cancelledBy: req.userId,
+      cancelledAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    res.json({ success: true, data: { status: 'CANCELLED' } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
 app.post('/customer/orders/:orderId/reorder', verifyToken, async (req, res) => {
   try {
     const phone = await requireCustomer(req, res);
