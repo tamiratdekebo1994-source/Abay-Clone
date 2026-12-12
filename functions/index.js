@@ -138,6 +138,21 @@ const normalizeEthiopiaPhone = (raw) => {
   return digits;
 };
 
+// Every /admin route requires a signed-in user whose profile has the ADMIN role.
+// Previously these routes only checked that someone was logged in.
+const requireAdminRole = async (req, res, next) => {
+  try {
+    const userDoc = await db.collection('users').doc(req.userId).get();
+    if (!userDoc.exists || userDoc.data().role !== 'ADMIN') {
+      return res.status(403).json({ success: false, message: 'Admin access required' });
+    }
+    return next();
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+app.use('/admin', verifyToken, requireAdminRole);
+
 // ─── Auth Routes ────────────────────────────────────────────────────────────
 
 // Retired: this endpoint accepted any role from the request body, so anyone could
@@ -1534,6 +1549,10 @@ const STORE_CATEGORIES = ['GROCERY', 'FOOD'];
 const PAYMENT_METHODS = ['CASH', 'TELEBIRR', 'CBE_BIRR', 'CHAPA', 'CARD'];
 const PAYMENT_METHODS_LIVE = ['CASH'];
 const MAX_CART_LINES = 50;
+// Commission the platform keeps from goods sales. Overridable per store (stores.commissionPercent).
+const DEFAULT_STORE_COMMISSION_PERCENT = 15;
+// Driver is released this many minutes before the food is ready, so they arrive on time.
+const FOOD_DRIVE_LEAD_MINUTES = 10;
 const MAX_QUANTITY = 50;
 
 const normalizeCategory = (value) => {
@@ -1853,6 +1872,9 @@ app.post('/customer/checkout', verifyToken, async (req, res) => {
     });
 
     const customer = (await db.collection('users').doc(req.userId).get()).data();
+    const commissionPercent = Number(store.commissionPercent ?? DEFAULT_STORE_COMMISSION_PERCENT);
+    const storeCommission = roundMoney(priced.subtotal * commissionPercent / 100);
+    const storePayout = roundMoney(priced.subtotal - storeCommission);
     const orderNumber = String(Math.floor(100000 + Math.random() * 900000));
     const grandTotal = roundMoney(priced.subtotal + fare.totalAmount);
 
@@ -1881,6 +1903,10 @@ app.post('/customer/checkout', verifyToken, async (req, res) => {
       distanceKm: fare.distanceKm,
       surgeMultiplier: fare.surge.multiplier,
       grandTotal,
+      storeCommissionPercent: commissionPercent,
+      storeCommission,
+      storePayout,
+      payoutStatus: 'UNPAID',
       paymentMethod: 'CASH',
       paymentStatus: 'UNPAID',
       status: 'PENDING_STORE',
@@ -1912,13 +1938,44 @@ app.post('/store/orders/:orderId/accept', verifyToken, async (req, res) => {
 
     const prepMinutes = Math.max(0, Math.min(180, Math.floor(Number(req.body.prepMinutes ?? 0)) || 0));
     const readyAt = new Date(Date.now() + prepMinutes * 60 * 1000);
+    // Food waits in PREPARING; releaseFoodOrders sends a driver shortly before readyAt.
+    // Grocery goes straight to driver search.
+    const status = data.orderType === 'FOOD' ? 'PREPARING' : 'SEARCHING_DRIVER';
     await orderRef.update({
-      status: 'SEARCHING_DRIVER',
+      status,
       prepMinutes,
       readyAt: admin.firestore.Timestamp.fromDate(readyAt),
       acceptedAt: admin.firestore.FieldValue.serverTimestamp(),
     });
-    res.json({ success: true, data: { status: 'SEARCHING_DRIVER', readyAt } });
+    res.json({ success: true, data: { status, readyAt } });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// Kitchen running late (or early): the new ready time moves the driver release with it.
+app.patch('/store/orders/:orderId/prep-time', verifyToken, async (req, res) => {
+  try {
+    const storeDoc = await getStoreDocByUserId(req.userId);
+    if (!storeDoc) return res.status(404).json({ success: false, message: 'Store profile not found' });
+
+    const orderRef = db.collection('orders').doc(req.params.orderId);
+    const doc = await orderRef.get();
+    if (!doc.exists) return res.status(404).json({ success: false, message: 'Order not found' });
+    const data = doc.data();
+    if (data.storeId !== req.userId) return res.status(403).json({ success: false, message: 'Not your order' });
+    if (data.status !== 'PREPARING') {
+      return res.status(400).json({ success: false, message: 'Prep time can only change while the order is being prepared' });
+    }
+
+    const prepMinutes = Math.max(0, Math.min(180, Math.floor(Number(req.body.prepMinutes)) || 0));
+    const readyAt = new Date(Date.now() + prepMinutes * 60 * 1000);
+    await orderRef.update({
+      prepMinutes,
+      readyAt: admin.firestore.Timestamp.fromDate(readyAt),
+      prepUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    res.json({ success: true, data: { readyAt } });
   } catch (err) {
     res.status(400).json({ success: false, message: err.message });
   }
@@ -1942,6 +1999,39 @@ app.post('/store/orders/:orderId/decline', verifyToken, async (req, res) => {
       status: 'DECLINED',
       declineReason: req.body.reason ? String(req.body.reason).slice(0, 200) : null,
       declinedAt: admin.firestore.FieldValue.serverTimestamp(),
+    });
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ success: false, message: err.message });
+  }
+});
+
+// ─── Store payouts (admin) ───────────────────────────────────────────────────
+
+app.get('/admin/payouts', async (req, res) => {
+  try {
+    const snap = await db.collection('storePayouts').get();
+    const payouts = snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
+      .slice(0, 200);
+    res.json({ success: true, data: { payouts } });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+app.patch('/admin/payouts/:payoutId/paid', async (req, res) => {
+  try {
+    const ref = db.collection('storePayouts').doc(req.params.payoutId);
+    const doc = await ref.get();
+    if (!doc.exists) return res.status(404).json({ success: false, message: 'Payout not found' });
+    if (doc.data().status === 'PAID') return res.status(400).json({ success: false, message: 'Already paid' });
+
+    await ref.update({
+      status: 'PAID',
+      paidAt: admin.firestore.FieldValue.serverTimestamp(),
+      paidBy: req.userId,
     });
     res.json({ success: true });
   } catch (err) {
@@ -3155,3 +3245,80 @@ app.get('/test', (req, res) => {
 exports.api = functions
   .region('europe-west1')
   .https.onRequest(app);
+
+// ─── Scheduled jobs (marketplace) ───────────────────────────────────────────
+// Both run on Cloud Scheduler, so they need the project's billing account to be active.
+
+// Sends a driver to food that will be ready within FOOD_DRIVE_LEAD_MINUTES.
+exports.releaseFoodOrders = functions
+  .region('europe-west1')
+  .pubsub.schedule('every 1 minutes')
+  .onRun(async () => {
+    const now = Date.now();
+    const snap = await db.collection('orders').where('status', '==', 'PREPARING').get();
+
+    const batch = db.batch();
+    let released = 0;
+    snap.forEach((doc) => {
+      const readyAt = doc.data().readyAt?.toMillis?.();
+      if (!readyAt || readyAt - FOOD_DRIVE_LEAD_MINUTES * 60 * 1000 > now) return;
+      batch.update(doc.ref, {
+        status: 'SEARCHING_DRIVER',
+        dispatchedAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      released++;
+    });
+
+    if (released > 0) await batch.commit();
+    console.log(`releaseFoodOrders: released ${released} order(s)`);
+    return null;
+  });
+
+// Weekly: groups delivered marketplace orders that haven't been paid out yet,
+// one payout record per store, then marks those orders as included.
+exports.createWeeklyStorePayouts = functions
+  .region('europe-west1')
+  .pubsub.schedule('every monday 06:00')
+  .timeZone('Africa/Addis_Ababa')
+  .onRun(async () => {
+    const snap = await db.collection('orders').where('payoutStatus', '==', 'UNPAID').get();
+
+    const byStore = new Map();
+    snap.forEach((doc) => {
+      const o = doc.data();
+      if (o.status !== 'DELIVERED' || !o.storeDocId) return;
+      const entry = byStore.get(o.storeId) || {
+        storeId: o.storeId,
+        storeDocId: o.storeDocId,
+        orderIds: [],
+        grossSales: 0,
+        commission: 0,
+        netPayout: 0,
+      };
+      entry.orderIds.push(doc.id);
+      entry.grossSales = roundMoney(entry.grossSales + o.subtotal);
+      entry.commission = roundMoney(entry.commission + o.storeCommission);
+      entry.netPayout = roundMoney(entry.netPayout + o.storePayout);
+      byStore.set(o.storeId, entry);
+    });
+
+    for (const entry of byStore.values()) {
+      const payoutRef = db.collection('storePayouts').doc();
+      await payoutRef.set({
+        ...entry,
+        status: 'PENDING',
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+
+      // Firestore batches hold at most 500 writes.
+      for (let i = 0; i < entry.orderIds.length; i += 400) {
+        const batch = db.batch();
+        entry.orderIds.slice(i, i + 400).forEach((id) => {
+          batch.update(db.collection('orders').doc(id), { payoutStatus: 'INCLUDED', payoutId: payoutRef.id });
+        });
+        await batch.commit();
+      }
+    }
+    console.log(`createWeeklyStorePayouts: created ${byStore.size} payout(s)`);
+    return null;
+  });
