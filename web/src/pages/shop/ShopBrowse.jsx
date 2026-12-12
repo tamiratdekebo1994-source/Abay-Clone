@@ -1,0 +1,59 @@
+import React, { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { marketAPI } from '../../services/api';
+
+const CATEGORIES = [
+  { value: 'FOOD', label: 'Food' },
+  { value: 'GROCERY', label: 'Grocery' },
+];
+
+export default function ShopBrowse() {
+  const [category, setCategory] = useState('FOOD');
+  const [stores, setStores] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    setLoading(true);
+    setError('');
+    marketAPI
+      .stores(category)
+      .then(({ data }) => setStores(data.data.stores))
+      .catch((err) => setError(err.response?.data?.message || 'Could not load stores'))
+      .finally(() => setLoading(false));
+  }, [category]);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex bg-white rounded-xl p-1 shadow-sm">
+        {CATEGORIES.map((c) => (
+          <button
+            key={c.value}
+            onClick={() => setCategory(c.value)}
+            className={`flex-1 py-2 rounded-lg font-bold text-sm ${category === c.value ? 'bg-primary text-accent' : 'text-gray-500'}`}
+          >
+            {c.label}
+          </button>
+        ))}
+      </div>
+
+      {error && <p className="text-sm text-red-600">{error}</p>}
+
+      {loading ? (
+        <div className="flex justify-center py-16"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-600 border-t-transparent" /></div>
+      ) : stores.length === 0 ? (
+        <p className="text-center text-gray-400 py-16">No {category === 'FOOD' ? 'restaurants' : 'shops'} open right now.</p>
+      ) : (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {stores.map((s) => (
+            <Link key={s.id} to={`/shop/stores/${s.id}`} className="bg-white rounded-2xl p-5 shadow-sm hover:shadow-md transition-shadow">
+              <p className="font-black text-gray-900">{s.storeName}</p>
+              <p className="text-sm text-gray-500 mt-1">{[s.subcity, s.city].filter(Boolean).join(', ')}</p>
+              {s.description && <p className="text-sm text-gray-600 mt-2 line-clamp-2">{s.description}</p>}
+            </Link>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}

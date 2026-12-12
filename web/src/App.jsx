@@ -28,6 +28,12 @@ import StoreCatalog from './pages/store/StoreCatalog';
 import PaymentResult from './pages/store/PaymentResult';
 import CustomerAuthPage from './pages/customer/CustomerAuthPage';
 import CustomerOrdersPage from './pages/customer/CustomerOrdersPage';
+import ShopLayout from './components/shop/ShopLayout';
+import ShopBrowse from './pages/shop/ShopBrowse';
+import ShopStore from './pages/shop/ShopStore';
+import ShopCart from './pages/shop/ShopCart';
+import ShopCheckout from './pages/shop/ShopCheckout';
+import ShopOrderDetail from './pages/shop/ShopOrderDetail';
 import Layout from './components/Layout';
 import TrackingPage from './pages/TrackingPage';
 
@@ -59,6 +65,15 @@ export default function App() {
       {/* Customer Routes — phone OTP sign-in, own page (no sidebar layout) */}
       <Route path="/customer/login" element={<CustomerAuthPage />} />
       <Route path="/customer" element={<PrivateRoute roles={['CUSTOMER']}><CustomerOrdersPage /></PrivateRoute>} />
+
+      {/* Customer ordering: browse, basket, checkout, order tracking */}
+      <Route path="/shop" element={<PrivateRoute roles={['CUSTOMER']}><ShopLayout /></PrivateRoute>}>
+        <Route index element={<ShopBrowse />} />
+        <Route path="stores/:storeId" element={<ShopStore />} />
+        <Route path="cart" element={<ShopCart />} />
+        <Route path="checkout" element={<ShopCheckout />} />
+        <Route path="orders/:orderId" element={<ShopOrderDetail />} />
+      </Route>
 
       {/* Store Routes */}
       <Route path="/store" element={<PrivateRoute roles={['STORE']}><Layout /></PrivateRoute>}>

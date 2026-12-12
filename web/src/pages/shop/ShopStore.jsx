@@ -1,0 +1,113 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { Link, useParams } from 'react-router-dom';
+import { marketAPI } from '../../services/api';
+import { lineKey, useShopCart } from '../../context/ShopCartContext';
+import ItemOptionsModal from '../../components/shop/ItemOptionsModal';
+import { formatETB } from '../../utils/money';
+
+export default function ShopStore() {
+  const { storeId } = useParams();
+  const { cart, replace } = useShopCart();
+  const [store, setStore] = useState(null);
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [selected, setSelected] = useState(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    setLoading(true);
+    marketAPI
+      .catalog(storeId)
+      .then(({ data }) => {
+        setStore(data.data.store);
+        setItems(data.data.items);
+      })
+      .catch((err) => setError(err.response?.data?.message || 'Could not load this store'))
+      .finally(() => setLoading(false));
+  }, [storeId]);
+
+  const sections = useMemo(() => {
+    const groups = {};
+    items.filter((i) => i.available).forEach((item) => {
+      const title = item.label || (store?.category === 'FOOD' ? 'Menu' : 'Products');
+      (groups[title] = groups[title] || []).push(item);
+    });
+    return Object.entries(groups);
+  }, [items, store]);
+
+  const otherStoreInBasket = cart.storeId && cart.storeId !== storeId && cart.lines.length > 0;
+  const basketLines = cart.storeId === storeId ? cart.lines : [];
+  const basketCount = basketLines.reduce((n, l) => n + l.quantity, 0);
+
+  const addToBasket = async (item, options, quantity) => {
+    if (otherStoreInBasket && !window.confirm('Your basket has items from another store. Replace it with items from this store?')) {
+      setSelected(null);
+      return;
+    }
+    const base = otherStoreInBasket ? [] : basketLines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, options: l.options || {} }));
+    const key = lineKey(item.id, options);
+    const existing = base.find((l) => lineKey(l.itemId, l.options) === key);
+    const lines = existing
+      ? base.map((l) => (l === existing ? { ...l, quantity: l.quantity + quantity } : l))
+      : [...base, { itemId: item.id, quantity, options }];
+
+    setSaving(true);
+    try {
+      await replace(storeId, lines);
+      setSelected(null);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not update your basket');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) return <div className="flex justify-center py-16"><div className="animate-spin rounded-full h-10 w-10 border-4 border-primary-600 border-t-transparent" /></div>;
+  if (error && !store) return <p className="text-red-600">{error}</p>;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <Link to="/shop" className="text-sm text-gray-500 hover:text-primary">← All {store?.category === 'FOOD' ? 'restaurants' : 'shops'}</Link>
+        <h1 className="text-2xl font-black text-gray-900 mt-1">{store?.storeName}</h1>
+      </div>
+
+      {error && <p className="text-sm text-red-600">{error}</p>}
+
+      {sections.length === 0 && <p className="text-gray-400 text-center py-10">Nothing available right now.</p>}
+
+      {sections.map(([title, list]) => (
+        <section key={title}>
+          <h2 className="text-sm font-black text-primary uppercase tracking-wide mb-2">{title}</h2>
+          <div className="space-y-2">
+            {list.map((item) => (
+              <button
+                key={item.id}
+                onClick={() => setSelected(item)}
+                disabled={saving}
+                className="w-full bg-white rounded-xl p-4 shadow-sm flex items-center justify-between text-left hover:shadow-md"
+              >
+                <div className="pr-4">
+                  <p className="font-bold text-gray-900">{item.name}</p>
+                  {item.description && <p className="text-sm text-gray-500 line-clamp-2">{item.description}</p>}
+                  {item.options?.length > 0 && <p className="text-xs font-bold text-primary mt-1">Customise</p>}
+                </div>
+                <span className="font-black text-gray-800 whitespace-nowrap">{formatETB(item.price)}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      ))}
+
+      {basketCount > 0 && (
+        <Link to="/shop/cart" className="fixed bottom-4 left-4 right-4 max-w-3xl mx-auto bg-primary text-accent rounded-2xl p-4 flex justify-between font-black shadow-lg">
+          <span>View basket · {basketCount} item{basketCount > 1 ? 's' : ''}</span>
+          <span>{formatETB(cart.subtotal)}</span>
+        </Link>
+      )}
+
+      {selected && <ItemOptionsModal item={selected} onClose={() => setSelected(null)} onAdd={(options, quantity) => addToBasket(selected, options, quantity)} />}
+    </div>
+  );
+}

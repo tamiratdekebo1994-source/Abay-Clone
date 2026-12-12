@@ -141,3 +141,15 @@ export async function downloadCSV(path, filename) {
 }
 
 export default api;
+
+// Customer ordering (Gursha shop). Same endpoints the customer mobile app uses.
+export const marketAPI = {
+  stores: (category) => api.get('/marketplace/stores', { params: { category } }),
+  catalog: (storeId) => api.get(`/marketplace/stores/${storeId}/catalog`),
+  getCart: () => api.get('/cart'),
+  setCart: (storeId, lines) => api.put('/cart', { storeId, lines }),
+  clearCart: () => api.delete('/cart'),
+  paymentMethods: () => api.get('/payment-methods'),
+  checkout: (data) => api.post('/customer/checkout', data),
+  track: (orderId) => api.get(`/track/${orderId}`),
+};

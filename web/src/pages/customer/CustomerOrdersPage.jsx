@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useDispatch } from 'react-redux';
+import { Link } from 'react-router-dom';
 import { customerAPI } from '../../services/api';
 import { logout } from '../../store/authSlice';
 
@@ -68,9 +69,12 @@ export default function CustomerOrdersPage() {
           <h1 className="text-xl font-black tracking-tight">ET SPARK</h1>
           <p className="text-xs font-bold">My deliveries</p>
         </div>
-        <button onClick={() => dispatch(logout())} className="text-sm font-semibold underline">
-          Sign out
-        </button>
+        <div className="flex items-center gap-4">
+          <Link to="/shop" className="text-sm font-semibold underline">Shop</Link>
+          <button onClick={() => dispatch(logout())} className="text-sm font-semibold underline">
+            Sign out
+          </button>
+        </div>
       </header>
 
       <main className="max-w-2xl mx-auto p-4 space-y-4">
