@@ -88,7 +88,11 @@ app.use((req, res, next) => {
 // Converting every response through this before it goes out means no individual route handler
 // has to remember to call .toDate() on every timestamp field it happens to pass through.
 function sanitizeTimestamps(value) {
-  if (value instanceof admin.firestore.Timestamp) return value.toDate().toISOString();
+  // Detect Firestore timestamps by their methods, not by class: admin.firestore.Timestamp
+  // is not always exposed the same way across firebase-admin versions.
+  if (value && typeof value === 'object' && typeof value.toDate === 'function' && typeof value.toMillis === 'function') {
+    return value.toDate().toISOString();
+  }
   if (Array.isArray(value)) return value.map(sanitizeTimestamps);
   if (value && typeof value === 'object' && value.constructor === Object) {
     const out = {};
