@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { orderAPI } from '../../services/api';
+import { orderAPI, storeAPI } from '../../services/api';
 import { whatsappShareUrl, smsShareUrl } from '../../utils/shareLinks';
 
 const FRONTEND_URL = window.location.origin;
 
 const STATUS_CONFIG = {
   PENDING: { label: 'Pending', class: 'badge-gray' },
+  PENDING_STORE: { label: 'New — answer now', class: 'badge-yellow' },
+  PREPARING: { label: 'Preparing', class: 'badge-blue' },
+  DECLINED: { label: 'Declined', class: 'badge-red' },
   SEARCHING_DRIVER: { label: 'Finding Driver', class: 'badge-yellow' },
   DRIVER_ASSIGNED: { label: 'Driver Assigned', class: 'badge-blue' },
   DRIVER_AT_STORE: { label: 'At Pickup', class: 'badge-blue' },
@@ -16,6 +19,91 @@ const STATUS_CONFIG = {
   CANCELLED: { label: 'Cancelled', class: 'badge-red' },
   FAILED: { label: 'Failed', class: 'badge-red' },
 };
+
+// Firestore timestamps arrive as { _seconds } over JSON.
+const toMillis = (ts) => (ts?._seconds ? ts._seconds * 1000 : ts ? new Date(ts).getTime() : null);
+
+// Store decisions on marketplace orders: accept or decline new orders, and extend prep time for food.
+function StoreOrderActions({ order, onChanged }) {
+  const [busy, setBusy] = useState(false);
+  const [prep, setPrep] = useState(order.orderType === 'FOOD' ? 20 : 0);
+  const [error, setError] = useState('');
+
+  const run = async (action) => {
+    setBusy(true);
+    setError('');
+    try {
+      await action();
+      await onChanged();
+    } catch (err) {
+      setError(err.response?.data?.message || err.message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  if (order.status === 'PENDING_STORE') {
+    return (
+      <div className="flex items-center gap-2 flex-wrap">
+        {order.orderType === 'FOOD' && (
+          <label className="text-xs flex items-center gap-1">
+            Ready in
+            <input
+              type="number"
+              min="0"
+              max="180"
+              className="input w-16 py-1"
+              value={prep}
+              onChange={(e) => setPrep(e.target.value)}
+            />
+            min
+          </label>
+        )}
+        <button
+          disabled={busy}
+          onClick={() => run(() => storeAPI.acceptOrder(order.id, Number(prep) || 0))}
+          className="text-xs font-bold bg-green-600 text-white px-3 py-1.5 rounded-lg disabled:opacity-50"
+        >
+          Accept
+        </button>
+        <button
+          disabled={busy}
+          onClick={() => {
+            const reason = window.prompt('Reason for declining (optional):');
+            if (reason === null) return;
+            run(() => storeAPI.declineOrder(order.id, reason));
+          }}
+          className="text-xs font-bold text-red-600 border border-red-200 px-3 py-1.5 rounded-lg disabled:opacity-50"
+        >
+          Decline
+        </button>
+        {error && <span className="text-xs text-red-600">{error}</span>}
+      </div>
+    );
+  }
+
+  if (order.status === 'PREPARING') {
+    const readyMs = toMillis(order.readyAt);
+    const minutesLeft = readyMs ? Math.max(0, Math.ceil((readyMs - Date.now()) / 60000)) : 0;
+    return (
+      <div className="flex items-center gap-2 flex-wrap">
+        <span className="text-xs text-gray-500">
+          {readyMs ? `Ready ~${new Date(readyMs).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}` : 'Preparing'}
+        </span>
+        <button
+          disabled={busy}
+          onClick={() => run(() => storeAPI.updatePrepTime(order.id, Math.min(180, minutesLeft + 10)))}
+          className="text-xs font-bold text-primary-700 border border-primary-200 px-3 py-1.5 rounded-lg disabled:opacity-50"
+        >
+          +10 min
+        </button>
+        {error && <span className="text-xs text-red-600">{error}</span>}
+      </div>
+    );
+  }
+
+  return null;
+}
 
 export default function StoreOrders() {
   const [orders, setOrders] = useState([]);
@@ -136,6 +224,7 @@ export default function StoreOrders() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-2">
+                        <StoreOrderActions order={order} onChanged={loadOrders} />
                         {isActive && (
                           <Link to={`/store/orders/${order.id}/track`} className="text-xs text-primary-600 hover:underline font-semibold">
                             Track →

@@ -24,6 +24,7 @@ import AdminAuditLogsPage from './pages/admin/AdminAuditLogsPage';
 import AdminFraudPage from './pages/admin/AdminFraudPage';
 import AdminSettingsPage from './pages/admin/AdminSettingsPage';
 import StoreProfile from './pages/store/StoreProfile';
+import StoreCatalog from './pages/store/StoreCatalog';
 import PaymentResult from './pages/store/PaymentResult';
 import CustomerAuthPage from './pages/customer/CustomerAuthPage';
 import CustomerOrdersPage from './pages/customer/CustomerOrdersPage';
@@ -63,6 +64,7 @@ export default function App() {
       <Route path="/store" element={<PrivateRoute roles={['STORE']}><Layout /></PrivateRoute>}>
         <Route index element={<StoreDashboard />} />
         <Route path="orders" element={<StoreOrders />} />
+        <Route path="catalog" element={<StoreCatalog />} />
         <Route path="orders/new" element={<CreateOrder />} />
         <Route path="orders/:orderId/track" element={<OrderTracking />} />
         <Route path="orders/:orderId/payment-result" element={<PaymentResult />} />

@@ -65,6 +65,13 @@ export const storeAPI = {
   getDashboard: () => api.get('/store/dashboard'),
   getProfile: () => api.get('/store/profile'),
   updateProfile: (data) => api.patch('/store/profile', data),
+  getCatalog: () => api.get('/store/catalog'),
+  createItem: (data) => api.post('/store/catalog', data),
+  updateItem: (itemId, data) => api.patch(`/store/catalog/${itemId}`, data),
+  deleteItem: (itemId) => api.delete(`/store/catalog/${itemId}`),
+  acceptOrder: (orderId, prepMinutes) => api.post(`/store/orders/${orderId}/accept`, { prepMinutes }),
+  declineOrder: (orderId, reason) => api.post(`/store/orders/${orderId}/decline`, { reason }),
+  updatePrepTime: (orderId, prepMinutes) => api.patch(`/store/orders/${orderId}/prep-time`, { prepMinutes }),
 };
 
 export const orderAPI = {

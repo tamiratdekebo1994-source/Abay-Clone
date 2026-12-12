@@ -9,6 +9,7 @@ import ErrorBoundary from './ErrorBoundary';
 const storeNav = [
   { to: '/store', label: 'Dashboard', icon: '📊', end: true },
   { to: '/store/orders', label: 'My Orders', icon: '📦' },
+  { to: '/store/catalog', label: 'Catalog', icon: '🛒' },
   { to: '/store/orders/new', label: 'New Delivery', icon: '➕' },
   { to: '/store/profile', label: 'Store Profile', icon: '🏪' },
 ];
