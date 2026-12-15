@@ -22,8 +22,8 @@
     "android": {
       "package": "com.etspark.customer",
       "adaptiveIcon": {
-        "foregroundImage": "./assets/icon.png",
-        "backgroundColor": "#1B4332"
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#FCBF49"
       },
       "permissions": [
         "ACCESS_FINE_LOCATION",
